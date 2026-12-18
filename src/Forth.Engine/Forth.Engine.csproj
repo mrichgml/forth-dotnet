@@ -3,6 +3,9 @@
     <RootNamespace>Forth.Engine</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsPackable>true</IsPackable>
+    <PackageId>Forth.Engine</PackageId>
+    <Description>Forth for .NET as a library: embed a Forth 2012 interpreter and IL compiler in your own .NET application.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Forth.Runtime\Forth.Runtime.csproj" />

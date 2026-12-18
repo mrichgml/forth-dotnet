@@ -3,6 +3,9 @@
     <RootNamespace>Forth.Runtime</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsPackable>true</IsPackable>
+    <PackageId>Forth.Runtime</PackageId>
+    <Description>The run-time part of Forth for .NET: the Forth VM and primitive words. Programs built with forth build need only this.</Description>
   </PropertyGroup>
 
 </Project>

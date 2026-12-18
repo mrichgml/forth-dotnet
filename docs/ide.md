@@ -4,9 +4,11 @@ The IDE is a desktop app for writing, running and debugging Forth. It runs on
 Windows, Linux and macOS.
 
 ```sh
-dotnet run --project src/Forth.Ide                 # start it
-dotnet run --project src/Forth.Ide -- app.fs       # and open a file
+forth-ide                 # start it (after installing; see Getting started)
+forth-ide app.fs          # and open a file
 ```
+
+From a copy of the source code, `dotnet run --project src/Forth.Ide` does the same.
 
 ![The IDE](images/ide-overview.png)
 
@@ -29,6 +31,10 @@ dotnet run --project src/Forth.Ide -- app.fs       # and open a file
 - **Ctrl+Enter** runs the selected text, or the line the caret is on.
 - **Shift+F5** stops a running program, even an endless loop.
 - **Run → Reset engine** starts again with an empty dictionary.
+
+When a definition has a stack comment, such as `: square ( n -- n*n ) DUP * ;`,
+the compiler checks the code against it at `;` and prints a warning in the
+console if they disagree.
 
 Errors appear in the console and the status bar with the file and line, and the editor jumps
 to that line.
@@ -88,9 +94,8 @@ always ends the program.
 
 ## Not yet included
 
-These are planned for the release milestone:
+These may come in a later version:
 
-- A stack-effect check when `;` ends a definition.
 - Running the engine in a separate process, so a crash in .NET code cannot close the IDE.
 - Breakpoints that move with the text when lines are added above them.
 - A Language Server, so other editors (such as VS Code) get the same help.

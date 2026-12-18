@@ -193,7 +193,7 @@ public sealed class TypeResolver
         }
     }
 
-    /// <summary>Splits "A,B<C,D>,E" at top-level commas.</summary>
+    /// <summary>Splits "A,B&lt;C,D&gt;,E" at top-level commas.</summary>
     internal static List<string> SplitTopLevel(string s)
     {
         var parts = new List<string>();

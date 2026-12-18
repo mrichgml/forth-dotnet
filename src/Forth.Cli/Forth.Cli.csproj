@@ -6,7 +6,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>forth</ToolCommandName>
     <PackageId>Forth.Cli</PackageId>
-    <Description>Forth for .NET: an interactive Forth REPL and file runner.</Description>
+    <Description>Forth for .NET: the forth command. An interactive Forth 2012 REPL, file runner and compiler to .NET assemblies and native executables.</Description>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Forth.Engine\Forth.Engine.csproj" />

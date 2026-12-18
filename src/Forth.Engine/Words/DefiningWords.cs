@@ -42,6 +42,7 @@ internal static class DefiningWords
         var e = E(vm);
         var c = e.RequireCompiler();
         c.Finish();
+        if (e.CheckStackEffects && StackEffects.Check(c.Definition) is { } warning) e.Warn(warning);
         e.Compiler = null;
         vm.State = 0;
         if (e.PendingReveal) e.Reveal(c.Word);

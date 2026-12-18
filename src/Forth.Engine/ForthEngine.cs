@@ -172,6 +172,18 @@ public sealed partial class ForthEngine : IForthHost
     /// </summary>
     public bool DebugHooks { get; set; }
 
+    /// <summary>Warn at <c>;</c> when a definition does not match its stack comment (see <see cref="StackEffects"/>).</summary>
+    public bool CheckStackEffects { get; set; } = true;
+
+    /// <summary>Warnings from the compiler, such as a stack comment that does not match the code.</summary>
+    public event Action<string>? Warning;
+
+    internal void Warn(string message)
+    {
+        VM.Out.WriteLine(message);
+        Warning?.Invoke(message);
+    }
+
     /// <summary>True if <paramref name="token"/> is written like a .NET member access (Type.Member, .Prop!, ...).</summary>
     public static bool IsInteropSyntax(string token) => Interop.InteropBinder.LooksLikeInterop(token);
 

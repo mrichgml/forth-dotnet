@@ -1,0 +1,14 @@
+## Downloads
+
+| You have | Download |
+| --- | --- |
+| Windows | `forth-dotnet-…-windows-x64-setup.exe`: run it, then start **Forth for .NET IDE** from the Start menu |
+| Windows (no installer) | `…-win-x64.zip`: unzip and run `forth-ide.exe` |
+| Linux | `…-linux-x64.tar.gz`: unpack and run `./forth-ide` |
+| macOS | `…-osx-arm64.tar.gz` (Apple silicon) or `…-osx-x64.tar.gz` (Intel): unpack and run `./forth-ide`. The app is not signed: the first time, right-click it and choose **Open**. |
+| The .NET 10 SDK | `dotnet tool install -g Forth.Ide` and `dotnet tool install -g Forth.Cli` |
+
+The downloads include everything they need; .NET does not have to be installed.
+`forth build --native` needs the .NET 10 SDK.
+
+New to Forth? Start with the [tutorial](https://github.com/mrichgml/forth-dotnet/blob/main/docs/tutorial/README.md).

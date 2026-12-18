@@ -6,7 +6,7 @@ an engine that compiles every Forth definition straight to .NET IL, and
 Forth code can call any .NET library directly, and a cross-platform IDE gives
 you an editor with highlighting, a live stack viewer and a debugger.
 
-**Status: milestone 4 (the IDE).** The engine passes the Forth 2012
+**Status: 1.0 release candidate.** The engine passes the Forth 2012
 standard test suite for the Core, Core Extension, Double-Number, Exception,
 Floating-Point, Search-Order and String word sets with zero errors.
 
@@ -23,13 +23,25 @@ $" hello" .ToUpper obj.            \ HELLO
 
 ## Quick start
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+Download the installer or archive for your system from the
+[latest release](https://github.com/mrichgml/forth-dotnet/releases/latest), or with
+the [.NET 10 SDK](https://dotnet.microsoft.com/download):
+
+```sh
+dotnet tool install -g Forth.Cli    # the forth command: REPL, file runner, forth build
+dotnet tool install -g Forth.Ide    # the IDE: forth-ide
+```
+
+From source:
 
 ```sh
 dotnet run --project src/Forth.Cli                       # REPL
 dotnet run --project src/Forth.Cli -- examples/hello.fs  # run a file
 dotnet run --project src/Forth.Ide                       # the IDE
 ```
+
+**New to Forth?** Start with the [tutorial](docs/tutorial/README.md): ten short
+lessons, from the stack to building a program.
 
 ![The IDE](docs/images/ide-overview.png)
 
@@ -93,7 +105,7 @@ CI does this on Windows and Linux.
 3. .NET interop: `REFERENCE`, `USING`, calling .NET members, `EXPORT` to C#, floating point (done)
    - Extension: reversible execution with `ATTEMPT ... ORELSE ... THEN` (done)
 4. IDE: Avalonia editor, syntax highlighting, stack viewer, debugger (done)
-5. Polish and 1.0 release: VS Code support, tutorial, installers
+5. Polish and 1.0 release: stack-effect check, tutorial, installers (done); VS Code support
 
 ## Licence
 
