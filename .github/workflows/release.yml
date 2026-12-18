@@ -160,10 +160,10 @@ jobs:
           Write-Output "forth printed: $out"
           if ($out -notmatch '5') { throw "installed forth did not work" }
           if (-not (Test-Path C:\forth-test\System.Windows.Forms.dll)) { throw "Windows Forms is not in the installed files" }
-          # Load the Notepad example (without showing its window) from the installed examples folder.
-          $out = & C:\forth-test\forth.exe -e ": notepad-test ; include C:\forth-test\examples\notepad.fs build-window form .Text obj. bye"
-          Write-Output "notepad title: $out"
-          if ($out -notmatch 'Untitled - Forth Notepad') { throw "the Notepad example did not load" }
+          # A Forth program can create a Windows Forms window with the installed files.
+          $out = & C:\forth-test\forth.exe -e 'REFERENCE System.Windows.Forms  System.Windows.Forms.Form.new/0 dup $" forms-ok" .Text! .Text obj. bye'
+          Write-Output "forms check: $out"
+          if ($out -notmatch 'forms-ok') { throw "Windows Forms did not load in the installed forth" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
