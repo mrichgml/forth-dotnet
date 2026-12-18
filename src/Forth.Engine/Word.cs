@@ -22,6 +22,8 @@ public enum WordKind
     TwoValue,
     /// <summary>A DEFER: executes the xt stored at its data address.</summary>
     Deferred,
+    /// <summary>An FVALUE or FCONSTANT: pushes the float stored at its data address.</summary>
+    FValue,
 }
 
 /// <summary>A dictionary entry.</summary>

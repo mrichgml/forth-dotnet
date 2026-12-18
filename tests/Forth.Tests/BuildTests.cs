@@ -65,6 +65,64 @@ public sealed class BuildTests : IDisposable
         Assert.Equal(expected, compiled);
     }
 
+    private const string InteropProgram = """
+        USING System
+        USING System.Text
+        USING System.Collections.Generic
+        USING Forth.Tests.Interop
+        : joined ( -- str ) StringBuilder.new/0 5 0 do dup i .Append/1 drop loop .ToString/0 ;
+        : sorted ( -- ) List<Int64>.new/0 dup 3 .Add/1 dup 1 .Add/1 dup 2 .Add/1 dup .Sort/0 0 .Item/1 . ;
+        : add + ;
+        : main
+          joined obj. sorted
+          3 9 Math.Max/2 . 2e Math.Sqrt/1 f.
+          5 Counter.Describe/1 obj. $" s" Counter.Describe/1 obj.
+          Color.Green . Counter.Answer .
+          ['] add Func<Int32,Int32,Int32>.from 2 3 Counter.Sum/3 .
+          $" abc" String.Length . ;
+        """;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Compiled_interop_prints_what_the_interpreter_prints(bool optimize)
+    {
+        var host = new ForthTestHost(optimize: optimize);
+        host.Run(InteropProgram);
+        string compiled = RunCompiled(host.Engine, "main", optimize);
+        string expected = host.Print("main");
+        Assert.Equal("01234 1 9 1.4142135623731 long string 1 42 5 3 ", expected);
+        Assert.Equal(expected, compiled);
+    }
+
+    [Fact]
+    public void Exported_words_get_typed_methods()
+    {
+        var host = new ForthTestHost();
+        host.Run("""
+            : square ( n -- n*n ) dup * ;
+            : shout ( str -- str ) String.ToUpper/0 ;
+            : hyp ( F: a b -- c ) fdup f* fswap fdup f* f+ fsqrt ;
+            EXPORT square ( long -- long )
+            EXPORT shout ( string -- string )
+            EXPORT hyp ( double double -- double )
+            """);
+        var r = host.Engine.Build(new BuildOptions { OutputPath = Path.Combine(_dir, "exp.dll") });
+        var alc = new AssemblyLoadContext("forth-export", isCollectible: true);
+        try
+        {
+            var type = alc.LoadFromAssemblyPath(r.AssemblyPath).GetType(r.TypeName, throwOnError: true)!;
+            Assert.Equal(49L, type.GetMethod("Square")!.Invoke(null, [7L]));
+            Assert.Equal("HI", type.GetMethod("Shout")!.Invoke(null, ["hi"]));
+            Assert.Equal(5.0, type.GetMethod("Hyp")!.Invoke(null, [3.0, 4.0]));
+            Assert.Null(type.GetMethod("square", BindingFlags.Public | BindingFlags.Static));
+        }
+        finally
+        {
+            alc.Unload();
+        }
+    }
+
     [Fact]
     public void Build_writes_dll_and_pdb()
     {

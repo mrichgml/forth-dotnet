@@ -59,3 +59,23 @@ examples/broken.fs:3: error -13: Undefined word: sqaure
 ```
 
 After an error the stacks are cleared and you are back at the `ok` prompt.
+
+## Using .NET
+
+Any .NET type is a word away. Open a namespace with `USING`, then call members
+with the argument count after a slash:
+
+```forth
+USING System
+$" hello" .ToUpper obj.       \ HELLO
+2e Math.Sqrt/1 f.             \ 1.4142135623731
+DateTime.Now .Year .          \ the current year
+```
+
+`forth examples/interop.fs` runs a longer tour, and [interop.md](interop.md)
+explains everything, including NuGet packages and calling Forth from C#.
+
+## Saving a program
+
+`forth build app.fs --exe` saves a program you run with `dotnet app.dll`, and
+`--native` makes a standalone executable. See [compiling.md](compiling.md).

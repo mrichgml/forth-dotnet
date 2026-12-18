@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using Forth.Engine.Interop;
 using Forth.Runtime;
 
 namespace Forth.Engine;
@@ -27,7 +28,17 @@ public sealed partial class ForthEngine : IForthHost
         SyncSource();
         RegisterPrimitives(typeof(ForthVM).Assembly);
         RegisterPrimitives(typeof(ForthEngine).Assembly);
+        Types = new TypeResolver();
+        Binder = new InteropBinder(Types);
     }
+
+    /// <summary>Finds .NET types for interop: USING namespaces and REFERENCE'd assemblies.</summary>
+    public TypeResolver Types { get; }
+
+    internal InteropBinder Binder { get; }
+
+    /// <summary>Words marked with EXPORT, which get typed public methods in saved assemblies.</summary>
+    public List<Export> Exports { get; } = new();
 
     /// <summary>The virtual machine: stacks, memory and I/O.</summary>
     public ForthVM VM { get; }
@@ -344,7 +355,22 @@ public sealed partial class ForthEngine : IForthHost
             return;
         }
 
-        throw new ForthException(ForthError.UndefinedWord, name);
+        if (VM.Base == 10 && FloatParser.TryParseLiteral(name, out double f))
+        {
+            if (VM.State == 0) VM.FPush(f);
+            else RequireCompiler().EmitFloatLiteral(f);
+            return;
+        }
+
+        var site = Binder.TryBind(name, out string? hint);
+        if (site != null)
+        {
+            if (VM.State == 0) site.Invoke(VM);
+            else RequireCompiler().EmitInterop(site);
+            return;
+        }
+
+        throw new ForthException(ForthError.UndefinedWord, hint == null ? name : $"{name} ({hint})");
     }
 
     internal Compiler RequireCompiler() =>
@@ -460,7 +486,8 @@ public sealed partial class ForthEngine : IForthHost
             RecordLocation();
             ResetAfterError();
             if (ex is ForthException) throw;
-            throw new ForthException(ForthException.CodeOf(ex), ex.Message);
+            VM.LastException = ex;
+            throw new ForthException(ForthException.CodeOf(ex), $"{ex.GetType().Name}: {ex.Message}", ex);
         }
         finally
         {

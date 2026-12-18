@@ -153,7 +153,7 @@ internal static class CompilingWords
         }
     }
 
-    private static byte[] ParseQuoted(ForthVM vm)
+    internal static byte[] ParseQuoted(ForthVM vm)
     {
         var (a, n, _) = E(vm).Parse((byte)'"');
         return vm.Bytes(a, n).ToArray();
@@ -196,7 +196,7 @@ internal static class CompilingWords
         C(vm).EmitCall(typeof(ControlRuntime).GetMethod(nameof(ControlRuntime.AbortQuote))!);
     }
 
-    private static byte[] ParseEscaped(ForthVM vm)
+    internal static byte[] ParseEscaped(ForthVM vm)
     {
         var output = new List<byte>();
         long start = vm.SourceAddr, len = vm.SourceLen, i = vm.ToIn;

@@ -83,6 +83,7 @@ internal static class DefiningWords
                 v.Push(v.FetchCell(w.Body));
             },
             WordKind.Deferred => v => ControlRuntime.ExecuteDeferred(v, w.Body),
+            WordKind.FValue => v => FloatWords.FetchFloatAt(v, w.Body),
             _ => v =>
             {
                 v.Push(w.Body);
@@ -131,9 +132,21 @@ internal static class DefiningWords
     {
         var e = E(vm);
         long x = vm.Pop();
+        KeepObjectAlive(vm, x);
         var w = new Word(e.ParseRequiredName(), WordKind.Constant) { Value = x };
         e.AssignXt(w, v => v.Push(x));
         e.Reveal(w);
+    }
+
+    /// <summary>
+    /// A constant that holds a .NET object keeps a copy of its handle in data space,
+    /// where the object table's collector can see it.
+    /// </summary>
+    private static void KeepObjectAlive(ForthVM vm, long x)
+    {
+        if (!Forth.Runtime.Interop.ObjectTable.IsHandle(x)) return;
+        vm.Align();
+        vm.CommaCell(x);
     }
 
     [ForthWord("2CONSTANT", Effect = "( x1 x2 \"name\" -- )")]
@@ -141,6 +154,8 @@ internal static class DefiningWords
     {
         var e = E(vm);
         long x2 = vm.Pop(), x1 = vm.Pop();
+        KeepObjectAlive(vm, x1);
+        KeepObjectAlive(vm, x2);
         var w = new Word(e.ParseRequiredName(), WordKind.TwoConstant) { Value = x1, Value2 = x2 };
         e.AssignXt(w, v =>
         {
@@ -178,7 +193,8 @@ internal static class DefiningWords
         {
             WordKind.Value => typeof(MemoryWords).GetMethod(nameof(MemoryWords.Store))!,
             WordKind.TwoValue => typeof(DoubleWords).GetMethod(nameof(DoubleWords.TwoStore))!,
-            _ => throw new ForthException(ForthError.ArgumentTypeMismatch, $"{w.Name} is not a VALUE"),
+            WordKind.FValue => typeof(FloatWords).GetMethod(nameof(FloatWords.FStore))!,
+            _ => throw new ForthException(ForthError.ArgumentTypeMismatch, $"{w.Name} is not a VALUE, 2VALUE or FVALUE"),
         };
         if (vm.State == 0)
         {

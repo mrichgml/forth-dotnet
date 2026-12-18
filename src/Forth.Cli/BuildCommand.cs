@@ -72,6 +72,26 @@ internal static class BuildCommand
         }
     }
 
+    /// <summary>
+    /// An ILLink descriptor that keeps every member of the types .NET calls use, so
+    /// calls that pick an overload at run time still work after trimming.
+    /// </summary>
+    private static string RootsDescriptor(IEnumerable<Type> types)
+    {
+        var sb = new System.Text.StringBuilder("<linker>\n");
+        foreach (var g in types.Select(t => t.IsGenericType ? t.GetGenericTypeDefinition() : t).Distinct().GroupBy(t => t.Assembly.GetName().Name))
+        {
+            sb.Append($"  <assembly fullname=\"{System.Security.SecurityElement.Escape(g.Key)}\">\n");
+            foreach (var t in g)
+            {
+                sb.Append($"    <type fullname=\"{System.Security.SecurityElement.Escape(t.FullName)}\" preserve=\"all\" />\n");
+            }
+            sb.Append("  </assembly>\n");
+        }
+        sb.Append("</linker>\n");
+        return sb.ToString();
+    }
+
     /// <summary>Saves the program as IL, then compiles it with .NET Native AOT via a generated project.</summary>
     private static int BuildNative(ForthEngine engine, string baseName, string? output, string entry, string? rid, bool optimize)
     {
@@ -91,6 +111,12 @@ internal static class BuildCommand
                 Optimize = optimize,
             });
 
+            string refs = string.Join("\n", engine.Types.References.Where(x => x.Path != null).Select(x =>
+            {
+                string n = Path.GetFileNameWithoutExtension(x.Path!);
+                return $"<Reference Include=\"{n}\"><HintPath>{n}.dll</HintPath></Reference>";
+            }));
+            File.WriteAllText(Path.Combine(work, "roots.xml"), RootsDescriptor(engine.InteropTypes()));
             File.WriteAllText(Path.Combine(work, "Launcher.csproj"), $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -106,6 +132,8 @@ internal static class BuildCommand
                     <Reference Include="{asmName}"><HintPath>{asmName}.dll</HintPath></Reference>
                     <Reference Include="Forth.Runtime"><HintPath>Forth.Runtime.dll</HintPath></Reference>
                     <TrimmerRootAssembly Include="{asmName}" />
+                    <TrimmerRootDescriptor Include="roots.xml" />
+                    {refs}
                   </ItemGroup>
                 </Project>
                 """);

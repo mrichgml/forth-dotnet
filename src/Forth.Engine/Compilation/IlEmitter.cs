@@ -44,6 +44,8 @@ internal sealed class IlEmitter
     private static readonly MethodInfo MIndexJ = typeof(RuntimeSupport).GetMethod(nameof(RuntimeSupport.IndexJ))!;
     private static readonly MethodInfo MUnsupported = typeof(RuntimeSupport).GetMethod(nameof(RuntimeSupport.Unsupported))!;
     private static readonly MethodInfo MEnsureStack = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.EnsureSufficientExecutionStack))!;
+    private static readonly MethodInfo MFPush = typeof(ForthVM).GetMethod(nameof(ForthVM.FPush))!;
+    private static readonly MethodInfo MInteropInvoke = typeof(Forth.Runtime.Interop.RuntimeInterop).GetMethod(nameof(Forth.Runtime.Interop.RuntimeInterop.Invoke))!;
     private static readonly MethodInfo MSetDoes = typeof(EngineRuntime).GetMethod(nameof(EngineRuntime.SetDoes))!;
 
     private static readonly Dictionary<MethodInfo, Action<IlEmitter>> Inline = BuildInlineTable();
@@ -144,6 +146,22 @@ internal sealed class IlEmitter
             case RecurseOp:
                 Spill();
                 CallVm(_self);
+                break;
+            case FLitOp fl:
+                Spill();
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Ldc_R8, fl.Value);
+                _il.Emit(OpCodes.Call, MFPush);
+                break;
+            case InteropOp io:
+                Spill();
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Ldc_I4, io.SiteId);
+                _il.Emit(OpCodes.Call, MInteropInvoke);
+                break;
+            case DirectInteropOp di:
+                Spill();
+                Interop.DirectCall.Emit(_il, di);
                 break;
             case SetDoesOp d:
                 Spill();
