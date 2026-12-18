@@ -46,7 +46,7 @@ lessons, from the stack to building a program.
 ![The IDE](docs/images/ide-overview.png)
 
 See [docs/getting-started.md](docs/getting-started.md) for installing the
-`forth` command and a first session, [docs/ide.md](docs/ide.md) for the IDE, [docs/compiling.md](docs/compiling.md)
+`forth` command and a first session, [docs/ide.md](docs/ide.md) for the IDE, [docs/vscode.md](docs/vscode.md) for VS Code and other editors, [docs/compiling.md](docs/compiling.md)
 for building programs, [docs/interop.md](docs/interop.md) for using .NET
 libraries, and [docs/reversible.md](docs/reversible.md) for `ATTEMPT ... ORELSE ... THEN`,
 which rolls the machine back when a risky path fails:
@@ -65,6 +65,8 @@ forth build app.fs --native   # a native executable (Native AOT)
 | `Forth.Cli` | The `forth` command: REPL, file runner and `forth build`. |
 | `Forth.Tools` | What the IDE needs, without any UI: the engine host thread, debugger, stack snapshots and the syntax classifier. |
 | `Forth.Ide` | The IDE (Avalonia + AvaloniaEdit), Windows, Linux and macOS. |
+| `Forth.Lsp` | `forth-lsp`, a Language Server Protocol server for VS Code and other editors. |
+| `editors/vscode` | The VS Code extension. |
 | `Forth.Tests`, `Forth.Ide.Tests` | xUnit tests, the Forth 2012 standard test suite, and headless UI tests. |
 
 Each colon definition compiles to a static method `void Word(ForthVM vm)`. Calls
@@ -105,7 +107,7 @@ CI does this on Windows and Linux.
 3. .NET interop: `REFERENCE`, `USING`, calling .NET members, `EXPORT` to C#, floating point (done)
    - Extension: reversible execution with `ATTEMPT ... ORELSE ... THEN` (done)
 4. IDE: Avalonia editor, syntax highlighting, stack viewer, debugger (done)
-5. Polish and 1.0 release: stack-effect check, tutorial, installers (done); VS Code support
+5. Polish and 1.0 release: stack-effect check, tutorial, installers, VS Code support (done)
 
 ## Licence
 

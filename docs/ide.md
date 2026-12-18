@@ -98,4 +98,3 @@ These may come in a later version:
 
 - Running the engine in a separate process, so a crash in .NET code cannot close the IDE.
 - Breakpoints that move with the text when lines are added above them.
-- A Language Server, so other editors (such as VS Code) get the same help.

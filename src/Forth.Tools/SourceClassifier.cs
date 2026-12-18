@@ -57,6 +57,20 @@ public sealed class ClassifiedDocument
     /// <summary>Definitions in the document, in order.</summary>
     public IReadOnlyList<DefinitionRange> Definitions { get; }
 
+    /// <summary>Files named after INCLUDE or REQUIRE, with their 0-based line.</summary>
+    public IEnumerable<(string File, int Line)> Includes()
+    {
+        for (int ln = 0; ln < Lines.Count; ln++)
+        {
+            var spans = Lines[ln];
+            for (int i = 0; i + 1 < spans.Count; i++)
+            {
+                if (spans[i].Text.Equals("INCLUDE", StringComparison.OrdinalIgnoreCase) || spans[i].Text.Equals("REQUIRE", StringComparison.OrdinalIgnoreCase))
+                    if (spans[i + 1].Kind == TokenKind.String) yield return (spans[i + 1].Text, ln);
+            }
+        }
+    }
+
     /// <summary>The span at a column, if any.</summary>
     public ClassifiedSpan? SpanAt(int line, int column)
     {
@@ -94,12 +108,15 @@ public static class SourceClassifier
         { "CHAR", "[CHAR]", "USING", "REFERENCE", "REFERENCE-PACKAGE", "INCLUDE", "REQUIRE" };
 
     /// <summary>Classifies every line of <paramref name="text"/>.</summary>
-    public static ClassifiedDocument Classify(string text, DictionarySnapshot dict)
+    /// <param name="text">The source.</param>
+    /// <param name="dict">The dictionary to look words up in.</param>
+    /// <param name="otherNames">Words defined elsewhere (such as in INCLUDEd files) to treat as known.</param>
+    public static ClassifiedDocument Classify(string text, DictionarySnapshot dict, IEnumerable<string>? otherNames = null)
     {
         string[] lines = text.Replace("\r\n", "\n").Split('\n');
 
         // First pass: names defined in this document, so later uses are not "unknown".
-        var local = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var local = new HashSet<string>(otherNames ?? [], StringComparer.OrdinalIgnoreCase);
         Lex(lines, dict, local, collectOnly: true, out _);
         var result = Lex(lines, dict, local, collectOnly: false, out var defs);
         return new ClassifiedDocument(result, defs);

@@ -8,6 +8,8 @@
 | macOS | `…-osx-arm64.tar.gz` (Apple silicon) or `…-osx-x64.tar.gz` (Intel): unpack and run `./forth-ide`. The app is not signed: the first time, right-click it and choose **Open**. |
 | The .NET 10 SDK | `dotnet tool install -g Forth.Ide` and `dotnet tool install -g Forth.Cli` |
 
+| VS Code | `forth-dotnet-vscode-….vsix`: in VS Code open Extensions, click **…**, choose **Install from VSIX…**. See [docs/vscode.md](https://github.com/mrichgml/forth-dotnet/blob/main/docs/vscode.md). |
+
 The downloads include everything they need; .NET does not have to be installed.
 `forth build --native` needs the .NET 10 SDK.
 

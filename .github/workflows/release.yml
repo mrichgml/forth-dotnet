@@ -13,6 +13,7 @@ on:
       - 'packaging/**'
       - 'Directory.Build.props'
       - 'src/**/*.csproj'
+      - 'editors/vscode/**'
   workflow_dispatch:
 
 permissions:
@@ -43,7 +44,7 @@ jobs:
           dotnet-version: 10.0.x
       - name: Pack
         run: |
-          for p in Forth.Runtime Forth.Engine Forth.Cli Forth.Ide; do
+          for p in Forth.Runtime Forth.Engine Forth.Cli Forth.Ide Forth.Lsp; do
             dotnet pack src/$p -c Release -o nupkg -p:Version=${{ needs.version.outputs.version }}
           done
       - uses: actions/upload-artifact@v4
@@ -69,6 +70,7 @@ jobs:
           out=publish/forth-dotnet-$VERSION-${{ matrix.rid }}
           dotnet publish src/Forth.Ide -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION -o $out
           dotnet publish src/Forth.Cli -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION -o $out
+          dotnet publish src/Forth.Lsp -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION -o $out
           find $out -name '*.pdb' -delete
           cp -r examples LICENSE README.md $out/
           cp -r docs $out/docs
@@ -83,6 +85,30 @@ jobs:
           path: |
             publish/*.zip
             publish/*.tar.gz
+
+  vscode:
+    needs: version
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - name: Package
+        run: |
+          # Marketplace versions must be plain numbers: 0.0.0-ci.12 becomes 0.0.0.
+          v="${{ needs.version.outputs.version }}"
+          npm version "${v%%-*}" --no-git-tag-version --allow-same-version
+          npx vsce package --out "forth-dotnet-vscode-${{ needs.version.outputs.version }}.vsix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vscode
+          path: editors/vscode/*.vsix
 
   windows-installer:
     needs: version
@@ -99,6 +125,7 @@ jobs:
         run: |
           dotnet publish src/Forth.Ide -c Release -r win-x64 --self-contained -p:Version=$VERSION -o artifacts/win-x64
           dotnet publish src/Forth.Cli -c Release -r win-x64 --self-contained -p:Version=$VERSION -o artifacts/win-x64
+          dotnet publish src/Forth.Lsp -c Release -r win-x64 --self-contained -p:Version=$VERSION -o artifacts/win-x64
           find artifacts/win-x64 -name '*.pdb' -delete
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
@@ -126,7 +153,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [version, nuget, apps, windows-installer]
+    needs: [version, nuget, apps, vscode, windows-installer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -151,3 +178,8 @@ jobs:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         if: env.NUGET_API_KEY != ''
         run: dotnet nuget push "dist/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Publish the VS Code extension
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        if: env.VSCE_PAT != ''
+        run: npx --yes @vscode/vsce publish --packagePath dist/*.vsix

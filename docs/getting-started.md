@@ -34,6 +34,7 @@ dotnet run --project src/Forth.Ide      # the IDE
 ```
 
 New to Forth? The [tutorial](tutorial/README.md) starts from the beginning.
+Prefer VS Code? See [Forth in VS Code](vscode.md).
 
 ## Your first REPL session
 

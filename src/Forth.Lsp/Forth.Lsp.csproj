@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Forth.Lsp</RootNamespace>
+    <AssemblyName>forth-lsp</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>forth-lsp</ToolCommandName>
+    <PackageId>Forth.Lsp</PackageId>
+    <Description>Language server for Forth for .NET: highlighting, hover help, completion, go to definition and warnings for unknown words in any editor that speaks the Language Server Protocol.</Description>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Forth.Tools\Forth.Tools.csproj" />
+  </ItemGroup>
+</Project>
