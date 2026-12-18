@@ -148,7 +148,8 @@ public class CoreTests
     {
         var f = new ForthTestHost();
         long code = 0;
-        var t = new Thread(() => code = f.Run(": DEEP RECURSE ; ' DEEP CATCH")[^1], 16 * 1024 * 1024);
+        // Not a tail call: in Release builds the JIT may turn "RECURSE ;" into a loop.
+        var t = new Thread(() => code = f.Run(": DEEP RECURSE 0 DROP ; ' DEEP CATCH")[^1], 16 * 1024 * 1024);
         t.Start();
         t.Join();
         Assert.Equal(ForthError.ReturnStackOverflow, code);
