@@ -80,6 +80,26 @@ public static class ControlRuntime
     [ForthWord("EXECUTE", Effect = "( i*x xt -- j*x )")]
     public static void Execute(ForthVM vm) => vm.ExecuteXt(vm.Pop());
 
+    [ForthWord("CATCH", Effect = "( i*x xt -- j*x 0 | i*x n )")]
+    public static void Catch(ForthVM vm)
+    {
+        long xt = vm.Pop();
+        int sp = vm.Sp, rp = vm.Rp;
+        int depth = vm.Host?.InputDepth ?? 0;
+        try
+        {
+            vm.ExecuteXt(xt);
+            vm.Push(0);
+        }
+        catch (Exception ex) when (ex is not ForthByeException)
+        {
+            vm.Sp = Math.Min(sp, vm.DS.Length);
+            vm.Rp = rp;
+            vm.Host?.RestoreInputDepth(depth);
+            vm.Push(ForthException.CodeOf(ex));
+        }
+    }
+
     [ForthWord("THROW", Effect = "( k*x n -- k*x | i*x n )")]
     public static void Throw(ForthVM vm)
     {

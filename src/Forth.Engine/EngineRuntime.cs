@@ -14,7 +14,8 @@ public static class EngineRuntime
         var e = E(vm);
         var w = e.Latest;
         if (w == null || w.Kind != WordKind.Create) throw new ForthException(ForthError.ArgumentTypeMismatch, "DOES> needs a CREATEd word");
-        w.Does = e.GetDoesSlot(id);
+        w.Does = e.GetDoesSlot(id).Code;
+        w.DoesId = id;
     }
 
     /// <summary>COMPILE, : compiles the execution semantics of the xt on the stack.</summary>

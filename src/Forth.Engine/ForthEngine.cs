@@ -13,7 +13,7 @@ public sealed partial class ForthEngine : IForthHost
     private readonly List<Word?> _wordsByXt = new() { null };
     private readonly List<WordList> _wordLists = new();
     private readonly List<InputFrame> _input = new();
-    private readonly List<Action<ForthVM>?> _doesTable = new();
+    private readonly List<DoesSlot> _doesTable = new();
     private readonly HashSet<string> _included = new(StringComparer.OrdinalIgnoreCase);
     private int _nextFileId = 1;
 
@@ -133,16 +133,32 @@ public sealed partial class ForthEngine : IForthHost
         Latest = null;
     }
 
+    /// <summary>The code for one DOES&gt; clause, and where it was defined.</summary>
+    internal sealed record DoesSlot(Action<ForthVM>? Code, Compilation.Definition? Definition, int PartIndex);
+
     internal int AllocateDoesSlot()
     {
-        _doesTable.Add(null);
+        _doesTable.Add(new DoesSlot(null, null, -1));
         return _doesTable.Count - 1;
     }
 
-    internal void SetDoesSlot(int id, Action<ForthVM> code) => _doesTable[id] = code;
+    internal void SetDoesSlot(int id, Action<ForthVM> code, Compilation.Definition def, int partIndex) =>
+        _doesTable[id] = new DoesSlot(code, def, partIndex);
 
-    internal Action<ForthVM> GetDoesSlot(int id) =>
-        _doesTable[id] ?? throw new ForthException(ForthError.UnsupportedOperation, "DOES> code not complete");
+    internal DoesSlot GetDoesSlot(int id) =>
+        _doesTable[id].Code != null ? _doesTable[id] : throw new ForthException(ForthError.UnsupportedOperation, "DOES> code not complete");
+
+    /// <summary>Every colon definition compiled so far, in order (used by forth build).</summary>
+    internal List<Compilation.Definition> Definitions { get; } = new();
+
+    /// <summary>Generate optimised IL (virtual stack). Turn off to compare behaviour.</summary>
+    public bool Optimize { get; set; } = true;
+
+    /// <summary>The 1-based line number in the current source file, or 0.</summary>
+    internal int CurrentLine => Top.Kind == InputKind.File ? Top.LineNumber : 0;
+
+    /// <summary>The current source file path, if any.</summary>
+    internal string? CurrentSourceFile => Top.Kind == InputKind.File ? Top.Path : null;
 
     // =====================================================================
     // Input sources
@@ -150,7 +166,8 @@ public sealed partial class ForthEngine : IForthHost
 
     private InputFrame Top => _input[^1];
 
-    internal int InputDepth => _input.Count;
+    /// <inheritdoc/>
+    public int InputDepth => _input.Count;
 
     /// <summary>Copies the top frame's source into the VM fields that SOURCE and &gt;IN use.</summary>
     private void SyncSource()
@@ -178,7 +195,7 @@ public sealed partial class ForthEngine : IForthHost
     }
 
     /// <summary>Drops nested input sources back to <paramref name="depth"/> (after an error or CATCH).</summary>
-    internal void RestoreInputDepth(int depth)
+    public void RestoreInputDepth(int depth)
     {
         while (_input.Count > Math.Max(1, depth)) PopFrame();
     }

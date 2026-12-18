@@ -23,7 +23,14 @@ public class StandardSuiteTests
     [InlineData("core.fr", "utilities.fth", "errorreport.fth", "exceptiontest.fth")]
     [InlineData("core.fr", "utilities.fth", "errorreport.fth", "searchordertest.fth")]
     [InlineData("core.fr", "utilities.fth", "errorreport.fth", "stringtest.fth")]
-    public void Suite_reports_no_errors(params string[] files)
+    public void Suite_reports_no_errors(params string[] files) => RunSuite(optimize: true, files);
+
+    /// <summary>The same suite with the virtual-stack optimiser off, so both code paths are checked.</summary>
+    [Theory]
+    [InlineData("core.fr", "coreplustest.fth", "utilities.fth", "errorreport.fth", "coreexttest.fth", "doubletest.fth", "exceptiontest.fth", "searchordertest.fth", "stringtest.fth")]
+    public void Suite_reports_no_errors_without_optimisation(params string[] files) => RunSuite(optimize: false, files);
+
+    private static void RunSuite(bool optimize, string[] files)
     {
         string? dir = SuiteDir();
         if (dir == null)
@@ -32,7 +39,7 @@ public class StandardSuiteTests
             return;
         }
 
-        var f = new ForthTestHost();
+        var f = new ForthTestHost(optimize: optimize);
         long[] result = [];
         var thread = new Thread(() =>
         {

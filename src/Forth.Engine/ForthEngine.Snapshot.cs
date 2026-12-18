@@ -8,6 +8,15 @@ public sealed partial class ForthEngine
     /// <summary>Text substitutions defined with REPLACES, for SUBSTITUTE.</summary>
     internal Dictionary<string, byte[]> Substitutions { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The word with execution token <paramref name="xt"/>, or null.</summary>
+    internal Word? WordAtXt(int xt) => xt > 0 && xt < _wordsByXt.Count ? _wordsByXt[xt] : null;
+
+    /// <summary>
+    /// Saves the current dictionary as a .NET assembly (forth build). Top-level code has
+    /// already run; the saved program starts from this state and runs the entry word.
+    /// </summary>
+    public Compilation.BuildResult Build(Compilation.BuildOptions options) => Compilation.AssemblyWriter.Write(this, options);
+
     /// <summary>Dictionary state captured by MARKER.</summary>
     internal sealed record Snapshot(
         long Here,

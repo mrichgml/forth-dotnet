@@ -166,28 +166,6 @@ internal static class InterpreterWords
         if (!e.AlreadyIncluded(path)) e.IncludeFileInternal(path);
     }
 
-    // ---------------- Exceptions ----------------
-
-    [ForthWord("CATCH", Effect = "( i*x xt -- j*x 0 | i*x n )")]
-    public static void Catch(ForthVM vm)
-    {
-        var e = E(vm);
-        long xt = vm.Pop();
-        int sp = vm.Sp, rp = vm.Rp, depth = e.InputDepth;
-        try
-        {
-            vm.ExecuteXt(xt);
-            vm.Push(0);
-        }
-        catch (Exception ex) when (ex is not ForthByeException)
-        {
-            vm.Sp = Math.Min(sp, vm.DS.Length);
-            vm.Rp = rp;
-            e.RestoreInputDepth(depth);
-            vm.Push(ForthException.CodeOf(ex));
-        }
-    }
-
     // ---------------- Conditional compilation ----------------
 
     [ForthWord("[IF]", Immediate = true, Effect = "( flag -- )")]

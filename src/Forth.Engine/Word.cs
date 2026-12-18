@@ -57,6 +57,9 @@ public sealed class Word
     /// <summary>The DOES&gt; code of a Create word, if any.</summary>
     public Action<ForthVM>? Does { get; set; }
 
+    /// <summary>The DOES&gt; slot number of <see cref="Does"/>, or -1.</summary>
+    public int DoesId { get; set; } = -1;
+
     /// <summary>The word this one shadowed in its word list (for lookup after MARKER).</summary>
     public Word? Shadowed { get; set; }
 
