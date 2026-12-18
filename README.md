@@ -73,3 +73,7 @@ CI does this on Windows, macOS and Linux.
 3. .NET interop: `REFERENCE`, `USING`, calling .NET members, `EXPORT` to C#
 4. IDE: Avalonia editor, syntax highlighting, stack viewer, debugger
 5. Polish and 1.0 release: VS Code support, tutorial, installers
+
+## Licence
+
+[MIT](LICENSE).
