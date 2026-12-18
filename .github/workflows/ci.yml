@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Fetch the Forth 2012 test suite
+        shell: bash
+        run: git clone --depth 1 https://github.com/gerryjackson/forth2012-test-suite.git "$RUNNER_TEMP/forth2012-test-suite"
+
+      - name: Build
+        run: dotnet build --configuration Release
+
+      - name: Test
+        shell: bash
+        env:
+          FORTH2012_SUITE: ${{ runner.temp }}/forth2012-test-suite/src
+        run: dotnet test --configuration Release --no-build

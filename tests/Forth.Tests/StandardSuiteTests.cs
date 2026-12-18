@@ -1,0 +1,50 @@
+using Forth.Runtime;
+
+namespace Forth.Tests;
+
+/// <summary>
+/// Runs the Forth 2012 standard test suite (https://github.com/gerryjackson/forth2012-test-suite).
+/// The suite is not part of this repository: set FORTH2012_SUITE to its <c>src</c> folder.
+/// CI clones it before testing. Without the variable these tests pass trivially and say so.
+/// </summary>
+public class StandardSuiteTests
+{
+    private static string? SuiteDir()
+    {
+        string? dir = Environment.GetEnvironmentVariable("FORTH2012_SUITE");
+        return dir != null && File.Exists(Path.Combine(dir, "tester.fr")) ? dir : null;
+    }
+
+    [Theory]
+    [InlineData("core.fr")]
+    [InlineData("core.fr", "coreplustest.fth")]
+    [InlineData("core.fr", "utilities.fth", "errorreport.fth", "coreexttest.fth")]
+    [InlineData("core.fr", "utilities.fth", "errorreport.fth", "doubletest.fth")]
+    [InlineData("core.fr", "utilities.fth", "errorreport.fth", "exceptiontest.fth")]
+    [InlineData("core.fr", "utilities.fth", "errorreport.fth", "searchordertest.fth")]
+    [InlineData("core.fr", "utilities.fth", "errorreport.fth", "stringtest.fth")]
+    public void Suite_reports_no_errors(params string[] files)
+    {
+        string? dir = SuiteDir();
+        if (dir == null)
+        {
+            Console.WriteLine("FORTH2012_SUITE is not set; skipping the standard test suite.");
+            return;
+        }
+
+        var f = new ForthTestHost();
+        long[] result = [];
+        var thread = new Thread(() =>
+        {
+            f.Engine.IncludeFile(Path.Combine(dir, "tester.fr"));
+            foreach (var file in files) f.Engine.IncludeFile(Path.Combine(dir, file));
+            result = f.Run("#ERRORS @");
+        }, 64 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.DoesNotContain("INCORRECT RESULT", f.Output);
+        Assert.DoesNotContain("WRONG NUMBER OF RESULTS", f.Output);
+        Assert.Equal(0, result[^1]);
+    }
+}
