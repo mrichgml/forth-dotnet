@@ -23,6 +23,7 @@ public static class ForthError
     public const int ParsedStringOverflow = -18;
     public const int NameTooLong = -19;
     public const int ControlStructureMismatch = -22;
+    public const int UserInterrupt = -28;
     public const int InvalidNumericArgument = -24;
     public const int ReturnStackImbalance = -25;
     public const int UnsupportedOperation = -21;
@@ -76,6 +77,7 @@ public static class ForthError
         -22 => "Control structure mismatch",
         -24 => "Invalid numeric argument",
         -25 => "Return stack imbalance",
+        -28 => "User interrupt",
         -29 => "Compiler nesting",
         -38 => "Non-existent file",
         -39 => "Unexpected end of file",
@@ -127,6 +129,7 @@ public class ForthException : Exception
     public static long CodeOf(Exception e) => e switch
     {
         ForthException fe => fe.Code,
+        ForthStopException => ForthError.UserInterrupt,
         DivideByZeroException => ForthError.DivisionByZero,
         OverflowException => ForthError.ResultOutOfRange,
         IndexOutOfRangeException or ArgumentOutOfRangeException => ForthError.InvalidAddress,

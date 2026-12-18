@@ -30,6 +30,11 @@ public class StandardSuiteTests
     [InlineData("core.fr", "coreplustest.fth", "utilities.fth", "errorreport.fth", "coreexttest.fth", "doubletest.fth", "exceptiontest.fth", "searchordertest.fth", "stringtest.fth")]
     public void Suite_reports_no_errors_without_optimisation(params string[] files) => RunSuite(optimize: false, files);
 
+    /// <summary>The same suite compiled with debugger hooks and a debugger attached, as the IDE runs it.</summary>
+    [Theory]
+    [InlineData("core.fr", "coreplustest.fth", "utilities.fth", "errorreport.fth", "coreexttest.fth", "doubletest.fth", "exceptiontest.fth", "searchordertest.fth", "stringtest.fth")]
+    public void Suite_reports_no_errors_with_debug_hooks(params string[] files) => RunSuite(optimize: true, files, debug: true);
+
     /// <summary>The floating-point tests in the suite's fp folder, including paranoia.</summary>
     [Theory]
     [InlineData("ak-fp-test.fth")]
@@ -61,7 +66,7 @@ public class StandardSuiteTests
         if (file == "paranoia.4th") Assert.Contains("No failures, defects nor flaws have been discovered", f.Output);
     }
 
-    private static void RunSuite(bool optimize, string[] files)
+    private static void RunSuite(bool optimize, string[] files, bool debug = false)
     {
         string? dir = SuiteDir();
         if (dir == null)
@@ -71,6 +76,13 @@ public class StandardSuiteTests
         }
 
         var f = new ForthTestHost(optimize: optimize);
+        var debugger = new Forth.Tools.ForthDebugger();
+        if (debug)
+        {
+            f.Engine.DebugHooks = true;
+            f.VM.Debugger = debugger;
+            debugger.SetWordBreakpoint("NO-SUCH-WORD", true);
+        }
         long[] result = [];
         var thread = new Thread(() =>
         {
@@ -84,5 +96,6 @@ public class StandardSuiteTests
         Assert.DoesNotContain("INCORRECT RESULT", f.Output);
         Assert.DoesNotContain("WRONG NUMBER OF RESULTS", f.Output);
         Assert.Equal(0, result[^1]);
+        Assert.Equal(0, f.VM.DebugDepth);
     }
 }

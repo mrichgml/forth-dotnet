@@ -416,5 +416,7 @@ internal sealed class AssemblyWriter
         };
 
         public bool AllowEngineCalls => false;
+
+        public bool DebugHooks => false;
     }
 }

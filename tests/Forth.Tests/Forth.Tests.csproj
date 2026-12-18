@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Forth.Engine\Forth.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Forth.Tools\Forth.Tools.csproj" />
   </ItemGroup>
 
 </Project>

@@ -2,9 +2,12 @@
   <Folder Name="/src/">
     <Project Path="src/Forth.Cli/Forth.Cli.csproj" />
     <Project Path="src/Forth.Engine/Forth.Engine.csproj" />
+    <Project Path="src/Forth.Ide/Forth.Ide.csproj" />
     <Project Path="src/Forth.Runtime/Forth.Runtime.csproj" />
+    <Project Path="src/Forth.Tools/Forth.Tools.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Forth.Ide.Tests/Forth.Ide.Tests.csproj" />
     <Project Path="tests/Forth.Tests/Forth.Tests.csproj" />
   </Folder>
 </Solution>

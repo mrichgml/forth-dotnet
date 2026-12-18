@@ -38,6 +38,7 @@ public static class Reversible
         internal int Rp;
         internal double[] FS = [];
         internal int Fp;
+        internal int DebugDepth;
         internal long Here;
         internal long StringSpace;
         internal long Hld;
@@ -68,6 +69,7 @@ public static class Reversible
             Rp = vm.Rp,
             FS = vm.FS[..vm.Fp],
             Fp = vm.Fp,
+            DebugDepth = vm.DebugDepth,
             Here = vm.Here,
             StringSpace = vm.StringSpace,
             Hld = vm.Hld,
@@ -120,6 +122,7 @@ public static class Reversible
         vm.Rp = cp.Rp;
         cp.FS.CopyTo(vm.FS, 0);
         vm.Fp = cp.Fp;
+        vm.DebugDepth = cp.DebugDepth;
         vm.Here = cp.Here;
         vm.StringSpace = cp.StringSpace;
         vm.Hld = cp.Hld;
@@ -130,7 +133,7 @@ public static class Reversible
         st.Undo.RemoveRange(cp.UndoMark, undo.Count);
         for (int i = undo.Count - 1; i >= 0; i--) vm.ExecuteXt(undo[i]);
 
-        if (ex is ForthByeException || ex is ForthException { Code: ForthError.EffectInAttempt })
+        if (ex is ForthByeException || ex is ForthStopException || ex is ForthException { Code: ForthError.EffectInAttempt })
             ExceptionDispatchInfo.Capture(ex).Throw();
     }
 

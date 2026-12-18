@@ -92,6 +92,10 @@ internal sealed class InteropBinder
     }
 
     /// <summary>Splits "System.Text.StringBuilder.new/0" into type and member at the last top-level dot.</summary>
+    /// <summary>True if <paramref name="token"/> has the shape of an interop token (used for highlighting).</summary>
+    public static bool LooksLikeInterop(string token) =>
+        TrySplit(token, out _, out string member) && TryParseMember(member, out _);
+
     private static bool TrySplit(string token, out string? typeName, out string member)
     {
         typeName = null;

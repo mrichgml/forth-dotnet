@@ -82,6 +82,15 @@ public sealed class ForthVM
     /// <summary>The .NET exception behind the most recent THROW code -512 (EXCEPTION@).</summary>
     public Exception? LastException;
 
+    /// <summary>The attached debugger, or null. Only debug-compiled code calls it.</summary>
+    public IForthDebugger? Debugger;
+
+    /// <summary>How many debug-compiled words are running (0 at the top level).</summary>
+    public int DebugDepth;
+
+    /// <summary>Source locations that debug step calls refer to by index.</summary>
+    public readonly List<DebugLocation> DebugLocations = new();
+
     public ForthVM(int memorySize = 4 * 1024 * 1024, int stackCells = 4096, TextWriter? output = null, TextReader? input = null)
     {
         if (memorySize < DictStart + 65536) throw new ArgumentOutOfRangeException(nameof(memorySize));
@@ -354,5 +363,6 @@ public sealed class ForthVM
         Sp = 0;
         Rp = 0;
         Fp = 0;
+        DebugDepth = 0;
     }
 }
