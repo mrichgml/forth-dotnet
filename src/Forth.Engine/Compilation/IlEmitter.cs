@@ -46,6 +46,9 @@ internal sealed class IlEmitter
     private static readonly MethodInfo MEnsureStack = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.EnsureSufficientExecutionStack))!;
     private static readonly MethodInfo MFPush = typeof(ForthVM).GetMethod(nameof(ForthVM.FPush))!;
     private static readonly MethodInfo MInteropInvoke = typeof(Forth.Runtime.Interop.RuntimeInterop).GetMethod(nameof(Forth.Runtime.Interop.RuntimeInterop.Invoke))!;
+    private static readonly MethodInfo MBegin = typeof(Reversible).GetMethod(nameof(Reversible.Begin))!;
+    private static readonly MethodInfo MCommit = typeof(Reversible).GetMethod(nameof(Reversible.Commit))!;
+    private static readonly MethodInfo MRollback = typeof(Reversible).GetMethod(nameof(Reversible.Rollback))!;
     private static readonly MethodInfo MSetDoes = typeof(EngineRuntime).GetMethod(nameof(EngineRuntime.SetDoes))!;
 
     private static readonly Dictionary<MethodInfo, Action<IlEmitter>> Inline = BuildInlineTable();
@@ -60,6 +63,16 @@ internal sealed class IlEmitter
     private readonly ISymbolDocumentWriter? _doc;
     private readonly List<VItem> _vs = new();
     private readonly Label[] _labels;
+    private readonly Dictionary<int, (LocalBuilder Checkpoint, Label End)> _attemptState = new();
+    private readonly Stack<int> _openAttempts = new();
+    private Label? _retLabel;
+
+    private void EmitAttemptCall(int id, MethodInfo m)
+    {
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldloc, _attemptState[id].Checkpoint);
+        _il.Emit(OpCodes.Call, m);
+    }
 
     private IlEmitter(Part part, ILGenerator il, MethodInfo self, IEmitContext ctx, bool optimize, ISymbolDocumentWriter? doc)
     {
@@ -88,6 +101,7 @@ internal sealed class IlEmitter
             e.EmitOp(op);
         }
         e.Spill();
+        if (e._retLabel is { } ret) il.MarkLabel(ret);
         il.Emit(OpCodes.Ret);
     }
 
@@ -141,7 +155,52 @@ internal sealed class IlEmitter
                 break;
             case ExitOp:
                 Spill();
-                _il.Emit(OpCodes.Ret);
+                if (_openAttempts.Count == 0)
+                {
+                    _il.Emit(OpCodes.Ret);
+                }
+                else
+                {
+                    // EXIT inside ATTEMPT: the attempts succeeded; commit them and leave the try blocks.
+                    foreach (int id in _openAttempts) EmitAttemptCall(id, MCommit);
+                    _retLabel ??= _il.DefineLabel();
+                    _il.Emit(OpCodes.Leave, _retLabel.Value);
+                }
+                break;
+            case AttemptOp a:
+            {
+                Spill();
+                var cp = _il.DeclareLocal(typeof(Reversible.Checkpoint));
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Call, MBegin);
+                _il.Emit(OpCodes.Stloc, cp);
+                _attemptState[a.Id] = (cp, _il.DefineLabel());
+                _il.BeginExceptionBlock();
+                _openAttempts.Push(a.Id);
+                break;
+            }
+            case OrElseOp o:
+            {
+                Spill();
+                var (cp, end) = _attemptState[o.Id];
+                // Success: commit and skip the safe path.
+                EmitAttemptCall(o.Id, MCommit);
+                _il.Emit(OpCodes.Leave, end);
+                // Failure: roll back, then fall through into the safe path.
+                _il.BeginCatchBlock(typeof(Exception));
+                var ex = _il.DeclareLocal(typeof(Exception));
+                _il.Emit(OpCodes.Stloc, ex);
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Ldloc, cp);
+                _il.Emit(OpCodes.Ldloc, ex);
+                _il.Emit(OpCodes.Call, MRollback);
+                _il.EndExceptionBlock();
+                _openAttempts.Pop();
+                break;
+            }
+            case AttemptEndOp e:
+                Spill();
+                _il.MarkLabel(_attemptState[e.Id].End);
                 break;
             case RecurseOp:
                 Spill();

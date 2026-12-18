@@ -214,13 +214,35 @@ public sealed class ForthVM
 
     public long FetchCell(long addr) => BinaryPrimitives.ReadInt64LittleEndian(Mem.AsSpan(CheckAddr(addr, CellSize), CellSize));
 
-    public void StoreCell(long addr, long v) => BinaryPrimitives.WriteInt64LittleEndian(Mem.AsSpan(CheckAddr(addr, CellSize), CellSize), v);
+    public void StoreCell(long addr, long v)
+    {
+        int a = CheckAddr(addr, CellSize);
+        if (TrailDepth != 0) Reversible.Record(this, a, CellSize);
+        BinaryPrimitives.WriteInt64LittleEndian(Mem.AsSpan(a, CellSize), v);
+    }
 
     public byte FetchByte(long addr) => Mem[CheckAddr(addr, 1)];
 
-    public void StoreByte(long addr, long v) => Mem[CheckAddr(addr, 1)] = (byte)v;
+    public void StoreByte(long addr, long v)
+    {
+        int a = CheckAddr(addr, 1);
+        if (TrailDepth != 0) Reversible.Record(this, a, 1);
+        Mem[a] = (byte)v;
+    }
 
-    public Span<byte> Bytes(long addr, long len) => Mem.AsSpan(CheckAddr(addr, len), (int)len);
+    /// <summary>
+    /// A span over data space, for reading or writing. Inside ATTEMPT the range is
+    /// recorded first, so that a rollback can put back what was there.
+    /// </summary>
+    public Span<byte> Bytes(long addr, long len)
+    {
+        int a = CheckAddr(addr, len);
+        if (TrailDepth != 0 && len > 0) Reversible.Record(this, a, (int)len);
+        return Mem.AsSpan(a, (int)len);
+    }
+
+    /// <summary>The number of ATTEMPTs in progress. While it is non-zero, stores are recorded on a trail.</summary>
+    public int TrailDepth;
 
     public string GetString(long addr, long len) => len <= 0 ? "" : Encoding.UTF8.GetString(Bytes(addr, len));
 

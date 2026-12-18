@@ -14,4 +14,10 @@ public interface IForthHost
 
     /// <summary>Drops nested input sources back to <paramref name="depth"/> (when CATCH catches).</summary>
     void RestoreInputDepth(int depth);
+
+    /// <summary>Saves the dictionary and input state for ATTEMPT.</summary>
+    object Checkpoint();
+
+    /// <summary>Puts back what <see cref="Checkpoint"/> saved, when an ATTEMPT fails.</summary>
+    void Rollback(object state);
 }

@@ -88,6 +88,7 @@ public static class IoWords
     [ForthWord("KEY", Effect = "( -- char )")]
     public static void Key(ForthVM vm)
     {
+        Reversible.CheckEffect(vm, "KEY");
         vm.Out.Flush();
         int c = vm.In.Read();
         vm.Push(c < 0 ? 4 : c);
@@ -96,6 +97,7 @@ public static class IoWords
     [ForthWord("ACCEPT", Effect = "( c-addr +n1 -- +n2 )", Doc = "Read a line of up to n1 characters.")]
     public static void Accept(ForthVM vm)
     {
+        Reversible.CheckEffect(vm, "ACCEPT");
         long max = vm.Pop(), a = vm.Pop();
         vm.Out.Flush();
         string line = vm.In.ReadLine() ?? "";

@@ -47,6 +47,9 @@ public static class ForthError
     /// <summary>A .NET type or member could not be found, or no overload fits the arguments.</summary>
     public const int InteropBinding = -514;
 
+    /// <summary>Input, a .NET call or another effect that cannot be undone was tried inside ATTEMPT.</summary>
+    public const int EffectInAttempt = -515;
+
     /// <summary>Returns the standard message for a THROW code, or null.</summary>
     public static string? Message(long code) => code switch
     {
@@ -86,6 +89,7 @@ public static class ForthError
         -512 => ".NET exception",
         -513 => "Not a .NET object",
         -514 => ".NET binding error",
+        -515 => "Effect inside ATTEMPT",
         _ => null,
     };
 }

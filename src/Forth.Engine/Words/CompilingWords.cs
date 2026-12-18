@@ -21,6 +21,13 @@ internal static class CompilingWords
     [ForthWord("THEN", Immediate = true, CompileOnly = true)]
     public static void Then(ForthVM vm) => C(vm).Then();
 
+    [ForthWord("ATTEMPT", Immediate = true, CompileOnly = true, Effect = "( -- )",
+        Doc = "ATTEMPT fast ORELSE safe THEN: if fast throws, roll the stacks, memory and dictionary back and run safe.")]
+    public static void Attempt(ForthVM vm) => C(vm).Attempt();
+
+    [ForthWord("ORELSE", Immediate = true, CompileOnly = true, Effect = "( -- )", Doc = "Ends the fast path of ATTEMPT; the safe path follows, up to THEN.")]
+    public static void OrElse(ForthVM vm) => C(vm).OrElse();
+
     [ForthWord("AHEAD", Immediate = true, CompileOnly = true)]
     public static void Ahead(ForthVM vm) => C(vm).Ahead();
 

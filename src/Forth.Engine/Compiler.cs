@@ -14,6 +14,8 @@ internal enum CsKind
     Do,
     Case,
     Of,
+    Attempt,
+    OrElse,
 }
 
 /// <summary>An entry on the control-flow stack. Labels are numbers local to the current part.</summary>
@@ -145,7 +147,29 @@ internal sealed class Compiler
         Add(new LabelOp(orig.Label));
     }
 
-    public void Then() => Add(new LabelOp(PopCs(CsKind.Orig).Label));
+    public void Then()
+    {
+        var item = PopCs(CsKind.Orig, CsKind.OrElse);
+        Add(item.Kind == CsKind.OrElse ? new AttemptEndOp(item.Label) : new LabelOp(item.Label));
+    }
+
+    private int _attempts;
+
+    /// <summary>ATTEMPT: the code up to ORELSE runs with a checkpoint.</summary>
+    public void Attempt()
+    {
+        int id = _attempts++;
+        Add(new AttemptOp(id));
+        PushCs(new CsItem(CsKind.Attempt, id));
+    }
+
+    /// <summary>ORELSE: what follows, up to THEN, runs only if the attempt failed and was rolled back.</summary>
+    public void OrElse()
+    {
+        var a = PopCs(CsKind.Attempt);
+        Add(new OrElseOp(a.Label));
+        PushCs(new CsItem(CsKind.OrElse, a.Label));
+    }
 
     public void Begin()
     {
@@ -208,6 +232,8 @@ internal sealed class Compiler
     {
         for (int i = ControlStack.Count - 1; i >= 0; i--)
         {
+            if (ControlStack[i].Kind == CsKind.Attempt)
+                throw new ForthException(ForthError.ControlStructureMismatch, "LEAVE cannot jump out of ATTEMPT");
             if (ControlStack[i].Kind == CsKind.Do)
             {
                 Add(new BranchOp(ControlStack[i].Leave));

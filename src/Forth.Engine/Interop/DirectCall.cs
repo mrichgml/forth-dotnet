@@ -31,6 +31,10 @@ internal static class DirectCall
 
     private static bool Passable(Type t) => !t.IsByRef && !t.IsPointer && !t.IsByRefLike && !t.ContainsGenericParameters;
 
+    private static readonly MethodInfo MCheckEffect = typeof(Reversible).GetMethod(nameof(Reversible.CheckEffect))!;
+
+    private static bool IsPropertyGetter(MethodBase m) => m.IsSpecialName && m.Name.StartsWith("get_", StringComparison.Ordinal);
+
     public static void Emit(ILGenerator il, DirectInteropOp op)
     {
         if (op.Field is { } f)
@@ -40,6 +44,13 @@ internal static class DirectCall
         }
 
         var m = op.Target!;
+        if (m is MethodInfo && !Reversible.IsPure(m.DeclaringType) && !IsPropertyGetter(m))
+        {
+            // A .NET call with side effects cannot be undone: refuse it inside ATTEMPT.
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldstr, op.Site.Text);
+            il.Emit(OpCodes.Call, MCheckEffect);
+        }
         var ps = m.GetParameters();
         var locals = new LocalBuilder[ps.Length];
         for (int i = ps.Length - 1; i >= 0; i--)
@@ -87,6 +98,9 @@ internal static class DirectCall
     {
         if (site.Kind == SiteKind.Set)
         {
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldstr, site.Text);
+            il.Emit(OpCodes.Call, MCheckEffect);
             il.Emit(OpCodes.Ldarg_0);
             il.Emit(OpCodes.Call, PopArgDef.MakeGenericMethod(f.FieldType));
             il.Emit(OpCodes.Stsfld, f);
