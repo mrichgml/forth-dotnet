@@ -15,6 +15,9 @@ internal interface IEmitContext
 
     /// <summary>True for in-memory code, which may call back into the engine (DOES&gt;, COMPILE,).</summary>
     bool AllowEngineCalls { get; }
+
+    /// <summary>True to keep debug hooks (DebugStepOp); saved assemblies drop them.</summary>
+    bool DebugHooks { get; }
 }
 
 /// <summary>
@@ -51,6 +54,10 @@ internal sealed class IlEmitter
     private static readonly MethodInfo MRollback = typeof(Reversible).GetMethod(nameof(Reversible.Rollback))!;
     private static readonly MethodInfo MSetDoes = typeof(EngineRuntime).GetMethod(nameof(EngineRuntime.SetDoes))!;
 
+    private static readonly MethodInfo MDebugStep = typeof(DebugSupport).GetMethod(nameof(DebugSupport.Step))!;
+    private static readonly MethodInfo MDebugEnter = typeof(DebugSupport).GetMethod(nameof(DebugSupport.Enter))!;
+    private static readonly MethodInfo MDebugLeave = typeof(DebugSupport).GetMethod(nameof(DebugSupport.Leave))!;
+
     private static readonly Dictionary<MethodInfo, Action<IlEmitter>> Inline = BuildInlineTable();
 
     /// <summary>An entry on the virtual stack: a constant, or a local holding a value.</summary>
@@ -66,6 +73,7 @@ internal sealed class IlEmitter
     private readonly Dictionary<int, (LocalBuilder Checkpoint, Label End)> _attemptState = new();
     private readonly Stack<int> _openAttempts = new();
     private Label? _retLabel;
+    private bool _debug;
 
     private void EmitAttemptCall(int id, MethodInfo m)
     {
@@ -89,7 +97,9 @@ internal sealed class IlEmitter
     public static void Emit(Part part, ILGenerator il, MethodInfo self, IEmitContext ctx, bool optimize, ISymbolDocumentWriter? doc = null)
     {
         var e = new IlEmitter(part, il, self, ctx, optimize, doc);
+        e._debug = ctx.DebugHooks && part.Ops.Exists(o => o is DebugStepOp);
         il.Emit(OpCodes.Call, MEnsureStack);
+        if (e._debug) e.CallVm(MDebugEnter);
         int lastLine = 0;
         foreach (var op in part.Ops)
         {
@@ -102,7 +112,14 @@ internal sealed class IlEmitter
         }
         e.Spill();
         if (e._retLabel is { } ret) il.MarkLabel(ret);
-        il.Emit(OpCodes.Ret);
+        e.EmitRet();
+    }
+
+    /// <summary>Returns from the method, first telling the debugger the word has finished.</summary>
+    private void EmitRet()
+    {
+        if (_debug) CallVm(MDebugLeave);
+        _il.Emit(OpCodes.Ret);
     }
 
     private void EmitOp(Op op)
@@ -157,7 +174,7 @@ internal sealed class IlEmitter
                 Spill();
                 if (_openAttempts.Count == 0)
                 {
-                    _il.Emit(OpCodes.Ret);
+                    EmitRet();
                 }
                 else
                 {
@@ -234,7 +251,16 @@ internal sealed class IlEmitter
                 {
                     EmitUnsupported("DOES> at run time");
                 }
-                _il.Emit(OpCodes.Ret);
+                EmitRet();
+                break;
+            case DebugStepOp ds:
+                if (_ctx.DebugHooks)
+                {
+                    Spill();
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, ds.Id);
+                    _il.Emit(OpCodes.Call, MDebugStep);
+                }
                 break;
             default:
                 throw new InvalidOperationException($"Unknown op {op}");

@@ -109,6 +109,9 @@ internal sealed class Compiler
     /// <summary>Compiles the execution semantics of <paramref name="w"/>.</summary>
     public void CompileWord(Word w) => Add(new WordOp(w));
 
+    /// <summary>Records a debug hook for the token about to be compiled.</summary>
+    public void EmitDebugStep(int locationId) => Add(new DebugStepOp(locationId));
+
     public void EmitExit() => Add(new ExitOp());
 
     public void EmitRecurse() => Add(new RecurseOp());
@@ -316,5 +319,7 @@ internal sealed class Compiler
         public MethodInfo? DirectTarget(Word w) => w.Method;
 
         public bool AllowEngineCalls => true;
+
+        public bool DebugHooks => true;
     }
 }

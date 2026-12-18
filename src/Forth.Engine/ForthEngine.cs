@@ -165,6 +165,16 @@ public sealed partial class ForthEngine : IForthHost
     /// <summary>Generate optimised IL (virtual stack). Turn off to compare behaviour.</summary>
     public bool Optimize { get; set; } = true;
 
+    /// <summary>
+    /// When true, definitions are compiled with a debugger hook before each token, and the
+    /// interpreter calls <see cref="ForthVM.Debugger"/> before each top-level token. Slower;
+    /// meant for the IDE. Saved assemblies never contain the hooks.
+    /// </summary>
+    public bool DebugHooks { get; set; }
+
+    /// <summary>True if <paramref name="token"/> is written like a .NET member access (Type.Member, .Prop!, ...).</summary>
+    public static bool IsInteropSyntax(string token) => Interop.InteropBinder.LooksLikeInterop(token);
+
     /// <summary>The 1-based line number in the current source file, or 0.</summary>
     internal int CurrentLine => Top.Kind == InputKind.File ? Top.LineNumber : 0;
 
@@ -311,8 +321,30 @@ public sealed partial class ForthEngine : IForthHost
             var (a, n) = ParseName();
             if (n == 0) return;
             string name = VM.GetString(a, n);
+            if (DebugHooks) DebugBeforeToken(name, (int)(a - VM.SourceAddr));
             InterpretToken(name);
         }
+    }
+
+    private void DebugBeforeToken(string name, int column)
+    {
+        if (Compiler != null)
+        {
+            if (VM.State == 0) return;
+            if (name is "(" or "\\" or ".(" or "[") return;
+            int id = AddDebugLocation(Compiler.Word.Name, name, column);
+            Compiler.EmitDebugStep(id);
+        }
+        else if (VM.Debugger is { } d && VM.State == 0)
+        {
+            d.OnStep(VM, new DebugLocation("", CurrentSourceFile, CurrentLine, column, name), VM.DebugDepth);
+        }
+    }
+
+    private int AddDebugLocation(string word, string token, int column)
+    {
+        VM.DebugLocations.Add(new DebugLocation(word, CurrentSourceFile, CurrentLine, column, token));
+        return VM.DebugLocations.Count - 1;
     }
 
     private void InterpretToken(string name)
@@ -486,6 +518,7 @@ public sealed partial class ForthEngine : IForthHost
             RecordLocation();
             ResetAfterError();
             if (ex is ForthException) throw;
+            if (ex is ForthStopException) throw new ForthException(ForthError.UserInterrupt, null, ex);
             VM.LastException = ex;
             throw new ForthException(ForthException.CodeOf(ex), $"{ex.GetType().Name}: {ex.Message}", ex);
         }

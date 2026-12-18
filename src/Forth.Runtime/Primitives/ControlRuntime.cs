@@ -84,15 +84,16 @@ public static class ControlRuntime
     public static void Catch(ForthVM vm)
     {
         long xt = vm.Pop();
-        int sp = vm.Sp, rp = vm.Rp, fp = vm.Fp;
+        int sp = vm.Sp, rp = vm.Rp, fp = vm.Fp, debugDepth = vm.DebugDepth;
         int depth = vm.Host?.InputDepth ?? 0;
         try
         {
             vm.ExecuteXt(xt);
             vm.Push(0);
         }
-        catch (Exception ex) when (ex is not ForthByeException)
+        catch (Exception ex) when (ex is not ForthByeException and not ForthStopException)
         {
+            vm.DebugDepth = debugDepth;
             vm.Sp = Math.Min(sp, vm.DS.Length);
             vm.Rp = rp;
             vm.Fp = Math.Min(fp, vm.FS.Length);
