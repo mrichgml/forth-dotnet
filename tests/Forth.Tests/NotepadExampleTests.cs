@@ -4,7 +4,7 @@ using Forth.Runtime;
 namespace Forth.Tests;
 
 /// <summary>
-/// Loads examples/notepad.fs (Windows Forms) without showing its window, and drives it:
+/// Loads examples/notepad-winforms.fs (Windows Forms) without showing its window, and drives it:
 /// typing, saving, loading and the menu commands. Windows only; elsewhere the test does nothing.
 /// </summary>
 public sealed class NotepadExampleTests : IDisposable
@@ -19,9 +19,9 @@ public sealed class NotepadExampleTests : IDisposable
     private static string ExamplePath()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "examples", "notepad.fs"))) dir = dir.Parent;
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "examples", "notepad-winforms.fs"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        return Path.Combine(dir!.FullName, "examples", "notepad.fs");
+        return Path.Combine(dir!.FullName, "examples", "notepad-winforms.fs");
     }
 
     /// <summary>Windows Forms needs a single-threaded apartment, as forth and the IDE provide.</summary>
