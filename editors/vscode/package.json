@@ -1,0 +1,81 @@
+{
+  "name": "forth-dotnet",
+  "displayName": "Forth for .NET",
+  "description": "Forth language support: highlighting, hover help, completion, go to definition and warnings for unknown words, plus commands to run Forth files with Forth for .NET.",
+  "version": "1.0.0",
+  "publisher": "forth-dotnet",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrichgml/forth-dotnet"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Programming Languages"],
+  "keywords": ["forth", "dotnet", "stack"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "forth",
+        "aliases": ["Forth", "forth"],
+        "extensions": [".fth", ".4th", ".forth", ".fr", ".f"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "forth",
+        "scopeName": "source.forth",
+        "path": "./syntaxes/forth.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      { "command": "forth.runFile", "title": "Forth: Run File", "icon": "$(play)" },
+      { "command": "forth.startRepl", "title": "Forth: Start REPL" },
+      { "command": "forth.openInIde", "title": "Forth: Open in Forth IDE" }
+    ],
+    "menus": {
+      "editor/title/run": [
+        { "command": "forth.runFile", "when": "editorLangId == forth" }
+      ]
+    },
+    "keybindings": [
+      { "command": "forth.runFile", "key": "ctrl+f5", "when": "editorLangId == forth" }
+    ],
+    "configuration": {
+      "title": "Forth",
+      "properties": {
+        "forth.languageServer.path": {
+          "type": "string",
+          "default": "forth-lsp",
+          "description": "The forth-lsp command (install with: dotnet tool install -g Forth.Lsp). Leave empty to turn the language server off."
+        },
+        "forth.command": {
+          "type": "string",
+          "default": "forth",
+          "description": "The forth command used by Run File and Start REPL."
+        },
+        "forth.ideCommand": {
+          "type": "string",
+          "default": "forth-ide",
+          "description": "The Forth IDE command used by Open in Forth IDE."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node test/grammar.test.js",
+    "package": "vsce package --out forth-dotnet.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.2.0",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.1.0"
+  }
+}

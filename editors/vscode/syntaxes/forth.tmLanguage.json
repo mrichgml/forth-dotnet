@@ -1,0 +1,108 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Forth",
+  "scopeName": "source.forth",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#definitions" },
+    { "include": "#control" },
+    { "include": "#numbers" },
+    { "include": "#dotnet" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.backslash.forth",
+          "match": "(?<=^|\\s)\\\\(?:\\s.*)?$"
+        },
+        {
+          "name": "comment.block.paren.forth",
+          "begin": "(?<=^|\\s)\\((?=\\s|$)",
+          "end": "\\)"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.forth",
+          "begin": "(?i)(?<=^|\\s)(\\.\"|s\"|c\"|abort\"|\\$\")(?=\\s)",
+          "beginCaptures": { "1": { "name": "keyword.other.string.forth" } },
+          "end": "\""
+        },
+        {
+          "name": "string.quoted.double.escaped.forth",
+          "begin": "(?i)(?<=^|\\s)(s\\\\\"|\\$\\\\\")(?=\\s)",
+          "beginCaptures": { "1": { "name": "keyword.other.string.forth" } },
+          "end": "(?<!\\\\)\"",
+          "patterns": [{ "name": "constant.character.escape.forth", "match": "\\\\." }]
+        },
+        {
+          "name": "string.other.dot-paren.forth",
+          "begin": "(?<=^|\\s)(\\.\\()(?=\\s)",
+          "beginCaptures": { "1": { "name": "keyword.other.string.forth" } },
+          "end": "\\)"
+        },
+        {
+          "match": "(?i)(?<=^|\\s)(\\[?char\\]?)\\s+(\\S+)",
+          "captures": {
+            "1": { "name": "keyword.other.forth" },
+            "2": { "name": "string.unquoted.char.forth" }
+          }
+        },
+        {
+          "match": "(?i)(?<=^|\\s)(using|reference|reference-package|include|require)\\s+(\\S+)",
+          "captures": {
+            "1": { "name": "keyword.other.import.forth" },
+            "2": { "name": "string.unquoted.forth" }
+          }
+        }
+      ]
+    },
+    "definitions": {
+      "patterns": [
+        {
+          "match": "(?i)(?<=^|\\s)(:|create|variable|2variable|constant|2constant|value|2value|defer|buffer:|marker|fvariable|fconstant|fvalue)\\s+(\\S+)",
+          "captures": {
+            "1": { "name": "storage.type.forth" },
+            "2": { "name": "entity.name.function.forth" }
+          }
+        },
+        {
+          "name": "storage.type.forth",
+          "match": "(?i)(?<=^|\\s)(;|:noname|does>|immediate)(?=\\s|$)"
+        }
+      ]
+    },
+    "control": {
+      "name": "keyword.control.forth",
+      "match": "(?i)(?<=^|\\s)(if|else|then|begin|while|repeat|until|again|do|\\?do|loop|\\+loop|leave|unloop|exit|recurse|case|of|endof|endcase|attempt|orelse|catch|throw|\\[|\\]|postpone|literal|\\['\\]|to|is)(?=\\s|$)"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.forth",
+          "match": "(?i)(?<=^|\\s)[+-]?\\d+(\\.\\d*)?e[+-]?\\d*(?=\\s|$)"
+        },
+        {
+          "name": "constant.numeric.forth",
+          "match": "(?i)(?<=^|\\s)([#]?-?\\d+\\.?|\\$-?[0-9a-f]+\\.?|%-?[01]+\\.?|'.')(?=\\s|$)"
+        }
+      ]
+    },
+    "dotnet": {
+      "patterns": [
+        {
+          "name": "support.function.dotnet.forth",
+          "match": "(?<=^|\\s)(?:[A-Za-z_][\\w`<>,]*\\.)+[A-Za-z_]\\w*(?:<[^\\s]*>)?(?:/\\d+|\\([^\\s]*\\)|!|\\+|-)?(?=\\s|$)"
+        },
+        {
+          "name": "support.function.dotnet.forth",
+          "match": "(?<=^|\\s)\\.[A-Za-z_]\\w*(?:/\\d+|!|\\+|-)?(?=\\s|$)"
+        }
+      ]
+    }
+  }
+}
