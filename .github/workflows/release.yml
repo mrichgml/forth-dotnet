@@ -1,0 +1,153 @@
+name: Release
+
+# Builds the downloads. On a pull request that touches packaging it only builds them
+# (to check they work). Pushing a tag such as v1.0.0 also publishes a GitHub release,
+# and pushes the NuGet packages if the NUGET_API_KEY secret is set.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'packaging/**'
+      - 'Directory.Build.props'
+      - 'src/**/*.csproj'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-ci.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+  nuget:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack
+        run: |
+          for p in Forth.Runtime Forth.Engine Forth.Cli Forth.Ide; do
+            dotnet pack src/$p -c Release -o nupkg -p:Version=${{ needs.version.outputs.version }}
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuget
+          path: nupkg/*.nupkg
+
+  apps:
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        rid: [win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish the IDE and the forth command
+        run: |
+          out=publish/forth-dotnet-$VERSION-${{ matrix.rid }}
+          dotnet publish src/Forth.Ide -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION -o $out
+          dotnet publish src/Forth.Cli -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION -o $out
+          find $out -name '*.pdb' -delete
+          cp -r examples LICENSE README.md $out/
+          cp -r docs $out/docs
+      - name: Archive
+        run: |
+          cd publish
+          name=forth-dotnet-$VERSION-${{ matrix.rid }}
+          if [[ "${{ matrix.rid }}" == win-* ]]; then zip -qr $name.zip $name; else tar czf $name.tar.gz $name; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.rid }}
+          path: |
+            publish/*.zip
+            publish/*.tar.gz
+
+  windows-installer:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish
+        shell: bash
+        run: |
+          dotnet publish src/Forth.Ide -c Release -r win-x64 --self-contained -p:Version=$VERSION -o artifacts/win-x64
+          dotnet publish src/Forth.Cli -c Release -r win-x64 --self-contained -p:Version=$VERSION -o artifacts/win-x64
+          find artifacts/win-x64 -name '*.pdb' -delete
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*\ISCC.exe", "C:\Program Files\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          # Installer versions must be numeric: 0.0.0-ci.12 becomes 0.0.0.
+          $v = ($env:VERSION -split '-')[0]
+          & $iscc.FullName "/DAppVersion=$v" "/DSourceDir=$PWD\artifacts\win-x64" "/DOutputDir=$PWD\installer" packaging\windows\forth.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+      - name: Check a silent install works
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer\*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/DIR=C:\forth-test' -Wait
+          $out = & C:\forth-test\forth.exe -e "2 3 + ."
+          Write-Output "forth printed: $out"
+          if ($out -notmatch '5') { throw "installed forth did not work" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: installer/*.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, nuget, apps, windows-installer]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The release may already exist if it was made on the GitHub website; then just add the files.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --title "Forth for .NET ${{ needs.version.outputs.version }}" \
+              --notes-file packaging/release-notes.md
+          fi
+      - name: Push to NuGet
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        if: env.NUGET_API_KEY != ''
+        run: dotnet nuget push "dist/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

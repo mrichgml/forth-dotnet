@@ -59,6 +59,9 @@ internal sealed class Compiler
     /// <summary>The recorded definition.</summary>
     public Definition Definition { get; }
 
+    /// <summary>True until the first op is compiled (so a stack comment can still be recorded).</summary>
+    public bool IsEmpty => Definition.Parts.Count == 1 && _part.Ops.Count == 0;
+
     /// <summary>The data stack depth when the definition started.</summary>
     public int StartDepth { get; }
 

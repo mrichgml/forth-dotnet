@@ -4,23 +4,36 @@ This guide gets you from nothing to running Forth on .NET in a few minutes.
 
 ## Install
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+**Windows:** download `forth-dotnet-…-windows-x64-setup.exe` from the
+[latest release](https://github.com/mrichgml/forth-dotnet/releases/latest) and run
+it. It installs the IDE (Start menu: **Forth for .NET IDE**) and the `forth`
+command, and can add `forth` to your PATH.
 
-Until the tool is published to NuGet, build it from source:
+**Linux and macOS:** download the `.tar.gz` for your machine from the
+[latest release](https://github.com/mrichgml/forth-dotnet/releases/latest), unpack
+it, and run `./forth-ide` or `./forth`. On macOS the app is not signed, so the
+first time right-click it and choose **Open**.
+
+**With the .NET 10 SDK** (any system):
+
+```sh
+dotnet tool install -g Forth.Cli     # the forth command
+dotnet tool install -g Forth.Ide     # the IDE, started with forth-ide
+```
+
+`forth build --native` needs the [.NET 10 SDK](https://dotnet.microsoft.com/download)
+whichever way you install.
+
+**From source:**
 
 ```sh
 git clone https://github.com/mrichgml/forth-dotnet
 cd forth-dotnet
-dotnet build
-dotnet run --project src/Forth.Cli
+dotnet run --project src/Forth.Cli      # the REPL
+dotnet run --project src/Forth.Ide      # the IDE
 ```
 
-To install it as a command called `forth`:
-
-```sh
-dotnet pack src/Forth.Cli -o ./nupkg
-dotnet tool install -g Forth.Cli --add-source ./nupkg
-```
+New to Forth? The [tutorial](tutorial/README.md) starts from the beginning.
 
 ## Your first REPL session
 

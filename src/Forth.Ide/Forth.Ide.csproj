@@ -6,6 +6,11 @@
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>forth-ide</ToolCommandName>
+    <PackageId>Forth.Ide</PackageId>
+    <Description>Forth for .NET IDE: editor with highlighting, live stack viewer and debugger. Install with dotnet tool install -g Forth.Ide, then run forth-ide.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
@@ -17,4 +22,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Forth.Tools\Forth.Tools.csproj" />
   </ItemGroup>
+  <!-- SkiaSharp and HarfBuzz ship debug symbols for their native libraries (about 300 MB);
+       users never need them, so leave them out of published folders and the tool package. -->
+  <Target Name="DropNativePdbs" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' And $([System.String]::Copy('%(RelativePath)').Contains('native'))" />
+    </ItemGroup>
+  </Target>
 </Project>

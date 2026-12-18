@@ -7,5 +7,14 @@
     <Authors>Forth .NET contributors</Authors>
     <RepositoryUrl>https://github.com/mrichgml/forth-dotnet</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- The release workflow sets the version from the git tag (v1.2.3 gives 1.2.3). -->
+    <Version>1.0.0</Version>
+    <PackageProjectUrl>https://github.com/mrichgml/forth-dotnet</PackageProjectUrl>
+    <PackageTags>forth;repl;compiler;ide;interpreter</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
 </Project>

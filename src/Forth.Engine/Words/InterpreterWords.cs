@@ -13,9 +13,17 @@ internal static class InterpreterWords
     public static void Paren(ForthVM vm)
     {
         var e = E(vm);
+        bool first = true;
         while (true)
         {
-            var (_, _, found) = e.Parse((byte)')');
+            var (a, n, found) = e.Parse((byte)')');
+            // A comment straight after the name of a colon definition is its stack effect.
+            if (first && found && e.Compiler is { IsEmpty: true } c && c.Word.Effect == null)
+            {
+                string text = vm.GetString(a, n).Trim();
+                if (text.Contains("--")) c.Word.Effect = $"( {text} )";
+            }
+            first = false;
             if (found || vm.SourceId <= 0 || !e.Refill()) return;
         }
     }
