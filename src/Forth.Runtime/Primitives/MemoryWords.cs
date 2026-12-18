@@ -92,7 +92,7 @@ public static class MemoryWords
         long u = vm.Pop(), to = vm.Pop(), from = vm.Pop();
         if (u <= 0) return;
         vm.CheckAddr(from, u);
-        vm.CheckAddr(to, u);
+        _ = vm.Bytes(to, u);   // checks the range and records it for ATTEMPT
         for (long i = 0; i < u; i++) vm.Mem[to + i] = vm.Mem[from + i];
     }
 
@@ -102,7 +102,7 @@ public static class MemoryWords
         long u = vm.Pop(), to = vm.Pop(), from = vm.Pop();
         if (u <= 0) return;
         vm.CheckAddr(from, u);
-        vm.CheckAddr(to, u);
+        _ = vm.Bytes(to, u);
         for (long i = u - 1; i >= 0; i--) vm.Mem[to + i] = vm.Mem[from + i];
     }
 

@@ -223,6 +223,7 @@ public sealed class InteropSite
             (m, receiver) = ChooseInstance(vm);
         }
 
+        if (vm.TrailDepth > 0 && m is MethodInfo && !Reversible.IsPure(m.DeclaringType)) Reversible.CheckEffect(vm, Text);
         var ps = m.GetParameters();
         var args = new object?[ps.Length];
         for (int i = ps.Length - 1; i >= 0; i--) args[i] = Marshaller.Pop(vm, ps[i].ParameterType);
@@ -241,6 +242,7 @@ public sealed class InteropSite
             if (member == null)
             {
                 var m = Choose(vm, StaticMethodFallback(), -1);
+                if (vm.TrailDepth > 0 && !Reversible.IsPure(m.DeclaringType)) Reversible.CheckEffect(vm, Text);
                 var r = Call(m, null, []);
                 if (m is MethodInfo { ReturnType: var rt } && rt != typeof(void)) Marshaller.Push(vm, r);
                 return;
@@ -263,12 +265,14 @@ public sealed class InteropSite
         if (methods.Length == 0) throw Missing(t, "property, field or method");
         vm.Pop();
         var mm = methods[0];
+        if (vm.TrailDepth > 0 && !Reversible.IsPure(mm.DeclaringType)) Reversible.CheckEffect(vm, Text);
         var res = Call(mm, target, []);
         if (mm is MethodInfo { ReturnType: var ret } && ret != typeof(void)) Marshaller.Push(vm, res);
     }
 
     private void InvokeSet(ForthVM vm)
     {
+        Reversible.CheckEffect(vm, Text);
         if (IsStatic)
         {
             var member = FindPropertyOrField(Type!, PublicStatic) ?? throw Missing(Type!, "property or field");
@@ -295,6 +299,7 @@ public sealed class InteropSite
 
     private void InvokeEvent(ForthVM vm)
     {
+        Reversible.CheckEffect(vm, Text);
         long xt = vm.Pop();
         object? target = null;
         EventInfo ev;

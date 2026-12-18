@@ -6,7 +6,7 @@ an engine that compiles every Forth definition straight to .NET IL, and
 Forth code can call any .NET library directly. A later milestone adds a
 cross-platform IDE with a live stack viewer.
 
-**Status: milestone 3 (.NET interop).** The engine passes the Forth 2012
+**Status: milestone 3 (.NET interop) and reversible execution.** The engine passes the Forth 2012
 standard test suite for the Core, Core Extension, Double-Number, Exception,
 Floating-Point, Search-Order and String word sets with zero errors.
 
@@ -32,8 +32,9 @@ dotnet run --project src/Forth.Cli -- examples/hello.fs  # run a file
 
 See [docs/getting-started.md](docs/getting-started.md) for installing the
 `forth` command and a first session, and [docs/compiling.md](docs/compiling.md)
-for building programs, and [docs/interop.md](docs/interop.md) for using .NET
-libraries:
+for building programs, [docs/interop.md](docs/interop.md) for using .NET
+libraries, and [docs/reversible.md](docs/reversible.md) for `ATTEMPT ... ORELSE ... THEN`,
+which rolls the machine back when a risky path fails:
 
 ```sh
 forth build app.fs --exe      # app.dll: run with "dotnet app.dll"
@@ -84,7 +85,8 @@ CI does this on Windows and Linux.
 
 1. Engine and REPL (done)
 2. Compiler to IL: stack-effect optimisation, `forth build` to `.dll`, `.exe` and native executables (done)
-3. **.NET interop**: `REFERENCE`, `USING`, calling .NET members, `EXPORT` to C#, floating point (this release)
+3. .NET interop: `REFERENCE`, `USING`, calling .NET members, `EXPORT` to C#, floating point (done)
+   - Extension: reversible execution with `ATTEMPT ... ORELSE ... THEN` (done)
 4. IDE: Avalonia editor, syntax highlighting, stack viewer, debugger
 5. Polish and 1.0 release: VS Code support, tutorial, installers
 

@@ -1,3 +1,5 @@
+using Forth.Runtime;
+
 namespace Forth.Engine;
 
 public sealed partial class ForthEngine
@@ -79,6 +81,15 @@ public sealed partial class ForthEngine
         SearchOrder.ToArray(),
         Current,
         Latest);
+
+    object IForthHost.Checkpoint() => (TakeSnapshot(), InputDepth);
+
+    void IForthHost.Rollback(object state)
+    {
+        var (snapshot, depth) = ((Snapshot, int))state;
+        RestoreSnapshot(snapshot);
+        RestoreInputDepth(depth);
+    }
 
     internal void RestoreSnapshot(Snapshot s)
     {

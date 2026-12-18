@@ -51,6 +51,15 @@ internal sealed record InteropOp(int SiteId) : Op;
 /// <summary>Call a .NET method or constructor, or read or write a static field, bound at compile time.</summary>
 internal sealed record DirectInteropOp(Forth.Runtime.Interop.InteropSite Site, MethodBase? Target, FieldInfo? Field) : Op;
 
+/// <summary>ATTEMPT: take a checkpoint and start the protected fast path.</summary>
+internal sealed record AttemptOp(int Id) : Op;
+
+/// <summary>ORELSE: end of the fast path; on success skip the safe path, on failure roll back.</summary>
+internal sealed record OrElseOp(int Id) : Op;
+
+/// <summary>THEN closing ATTEMPT ... ORELSE: end of the safe path.</summary>
+internal sealed record AttemptEndOp(int Id) : Op;
+
 /// <summary>One method's worth of ops: a colon definition's main body or one DOES&gt; part.</summary>
 internal sealed class Part
 {
