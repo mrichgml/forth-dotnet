@@ -77,6 +77,13 @@ jobs:
           find $out -name '*.pdb' -delete
           cp -r examples LICENSE README.md $out/
           cp -r docs $out/docs
+      - name: Check the window examples load from the download
+        if: matrix.rid == 'linux-x64'
+        run: |
+          out=publish/forth-dotnet-$VERSION-${{ matrix.rid }}
+          # Compiles each example against the Avalonia files shipped beside forth, without opening a window.
+          $out/forth -e ": blocks-test ; include $out/examples/blocks.fs bye"
+          $out/forth -e ": notepad-test ; include $out/examples/notepad.fs bye"
       - name: Archive
         run: |
           cd publish

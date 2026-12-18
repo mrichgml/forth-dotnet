@@ -185,10 +185,11 @@ and the SDK. Add `REFERENCE System.Drawing.Common` for fonts, colours and images
 `forth` and the IDE run Forth on a single-threaded apartment (STA) thread on
 Windows, as Windows Forms needs for file dialogs and the clipboard.
 
-`examples/notepad.fs` is a complete Notepad-style editor in about 250 lines:
-menus with shortcut keys, open and save dialogs, word wrap, a font picker, a
-status bar showing the caret position, and a "save changes?" prompt. Run it with
-`forth examples/notepad.fs`.
+`examples/notepad-winforms.fs` is a complete Notepad-style editor in about 250
+lines: menus with shortcut keys, open and save dialogs, word wrap, a font picker,
+a status bar showing the caret position, and a "save changes?" prompt. Run it
+with `forth examples/notepad-winforms.fs`. For programs that should also run on
+Linux and macOS, use Avalonia (next section).
 
 ```forth
 REFERENCE System.Windows.Forms
@@ -202,6 +203,42 @@ USING System.Windows.Forms
   Application.Run(Form) ;
 hello-window
 ```
+
+## Cross-platform windows with Avalonia
+
+[Avalonia](https://avaloniaui.net) is the cross-platform toolkit the Forth IDE is
+built with, and its files come with every Forth for .NET download, next to
+`forth` itself. So `REFERENCE Avalonia.Desktop` works in your programs on
+Windows, Linux and macOS. (The `Forth.Cli` .NET tool on its own does not include
+Avalonia; use the downloads or the installer.)
+
+Two complete examples:
+
+| Example | What it shows |
+| --- | --- |
+| `examples/notepad.fs` | A text editor: menus, shortcut keys, open and save file pickers, a "save changes?" dialog, word wrap and a status bar. |
+| `examples/blocks.fs` | Forth Blocks, a falling-blocks puzzle game: a timer, keyboard input, and a board of squares redrawn as the game runs. |
+
+![Forth Notepad](images/example-notepad.png)
+![Forth Blocks](images/example-blocks.png)
+
+Run them with `forth examples/notepad.fs` and `forth examples/blocks.fs`, or open
+them in the IDE and press F5. Both start with `include avalonia-app.fs`, which
+holds the start-up code: `' build-window run-app` builds the main window and runs
+the program until it closes. Inside the IDE, which is already an Avalonia app,
+`run-app` opens the window on the IDE's user-interface thread instead.
+
+Things to know:
+
+- Properties of type `double`, such as `Width`, `FontSize` and `Margin` sizes,
+  take their value from the float stack: `window 800e .Width!`.
+- Some Avalonia methods, such as file pickers, are asynchronous and return a
+  `Task`. `avalonia-app.fs` has `when-done ( task xt -- )`, which runs a word when
+  the task finishes; read the answer there with `.Result`.
+- Windows and controls belong to the user-interface thread. Event handlers and
+  timer ticks already run there. From the IDE's console, which runs on another
+  thread, wrap code that touches a window in a word and run it with
+  `Dispatcher.UIThread ' my-word Action.from .Invoke(Action)`.
 
 ## Threads
 

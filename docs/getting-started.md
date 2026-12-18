@@ -86,7 +86,7 @@ $" hello" .ToUpper obj.       \ HELLO
 DateTime.Now .Year .          \ the current year
 ```
 
-`forth examples/notepad.fs` opens a Notepad-style text editor written in Forth (Windows), `forth examples/interop.fs` runs a longer tour, and [interop.md](interop.md)
+`forth examples/notepad.fs` opens a text editor and `forth examples/blocks.fs` a falling-blocks game, both written in Forth and running on Windows, Linux and macOS. `forth examples/interop.fs` runs a longer tour, and [interop.md](interop.md)
 explains everything, including NuGet packages and calling Forth from C#.
 
 ## Saving a program

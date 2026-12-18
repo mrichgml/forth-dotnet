@@ -66,14 +66,25 @@ public sealed class TypeResolver
             }
             catch (Exception ex) when (ex is FileNotFoundException or FileLoadException or BadImageFormatException)
             {
-                // Windows Forms and WPF live in a separate shared framework that a plain .NET
-                // program does not load. Look for them there, so REFERENCE System.Windows.Forms works.
-                path = DesktopFrameworkDirectories()
-                    .Select(d => Path.Combine(d, pathOrName + ".dll"))
-                    .FirstOrDefault(File.Exists)
-                    ?? throw new ForthException(ForthError.NonExistentFile, $"no assembly {pathOrName}");
-                asm = Assembly.LoadFrom(path);
-                path = null;    // part of .NET: nothing to copy beside a saved program
+                // Next to the forth program itself: the downloads ship the IDE's Avalonia
+                // assemblies there, so REFERENCE Avalonia.Desktop works in Forth programs too.
+                string beside = Path.Combine(AppContext.BaseDirectory, pathOrName + ".dll");
+                if (File.Exists(beside))
+                {
+                    path = beside;
+                    asm = Assembly.LoadFrom(path);
+                }
+                else
+                {
+                    // Windows Forms and WPF live in a separate shared framework that a plain .NET
+                    // program does not load. Look for them there, so REFERENCE System.Windows.Forms works.
+                    path = DesktopFrameworkDirectories()
+                        .Select(d => Path.Combine(d, pathOrName + ".dll"))
+                        .FirstOrDefault(File.Exists)
+                        ?? throw new ForthException(ForthError.NonExistentFile, $"no assembly {pathOrName}");
+                    asm = Assembly.LoadFrom(path);
+                    path = null;    // part of .NET: nothing to copy beside a saved program
+                }
             }
         }
         else

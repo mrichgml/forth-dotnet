@@ -23,6 +23,12 @@ $" hello" .ToUpper obj.            \ HELLO
 2e Math.Sqrt/1 f.                  \ 1.4142135623731
 ```
 
+Forth programs can open windows too. These two examples come with every
+download and run on Windows, Linux and macOS:
+[a text editor](examples/notepad.fs) and [a falling-blocks game](examples/blocks.fs).
+
+<img src="docs/images/example-notepad.png" width="420" alt="Forth Notepad"> <img src="docs/images/example-blocks.png" width="250" alt="Forth Blocks">
+
 ## Quick start
 
 Download the installer or archive for your system from the
