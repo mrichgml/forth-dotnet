@@ -44,6 +44,8 @@ public sealed class EngineHost : IDisposable
         Dictionary = DictionarySnapshot.Take(Engine);
         // Forth code can recurse deeply; give the engine a big stack like the CLI does.
         _thread = new Thread(Loop, 256 * 1024 * 1024) { IsBackground = true, Name = "Forth engine" };
+        // So programs run from the IDE can use Windows Forms and WPF (they need a single-threaded apartment).
+        if (OperatingSystem.IsWindows()) _thread.SetApartmentState(ApartmentState.STA);
         _thread.Start();
     }
 

@@ -66,7 +66,14 @@ public sealed class TypeResolver
             }
             catch (Exception ex) when (ex is FileNotFoundException or FileLoadException or BadImageFormatException)
             {
-                throw new ForthException(ForthError.NonExistentFile, $"no assembly {pathOrName}");
+                // Windows Forms and WPF live in a separate shared framework that a plain .NET
+                // program does not load. Look for them there, so REFERENCE System.Windows.Forms works.
+                path = DesktopFrameworkDirectories()
+                    .Select(d => Path.Combine(d, pathOrName + ".dll"))
+                    .FirstOrDefault(File.Exists)
+                    ?? throw new ForthException(ForthError.NonExistentFile, $"no assembly {pathOrName}");
+                asm = Assembly.LoadFrom(path);
+                path = null;    // part of .NET: nothing to copy beside a saved program
             }
         }
         else
@@ -76,6 +83,37 @@ public sealed class TypeResolver
         if (!References.Any(r => r.Assembly == asm)) References.Add((asm, path));
         _cache.Clear();
         return asm;
+    }
+
+    /// <summary>
+    /// Folders of the Windows Desktop shared framework (Windows Forms, WPF) that match this
+    /// runtime's major version, best match first. Empty on other operating systems.
+    /// </summary>
+    internal static IEnumerable<string> DesktopFrameworkDirectories()
+    {
+        if (!OperatingSystem.IsWindows()) yield break;
+        var sharedRoots = new List<string>();
+        // ...\dotnet\shared\Microsoft.NETCore.App\10.0.1\System.Private.CoreLib.dll -> ...\dotnet\shared
+        string? coreDir = Path.GetDirectoryName(typeof(object).Assembly.Location);
+        if (coreDir != null && Path.GetDirectoryName(Path.GetDirectoryName(coreDir)) is { } shared) sharedRoots.Add(shared);
+        if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } root) sharedRoots.Add(Path.Combine(root, "shared"));
+        sharedRoots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "shared"));
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sharedRoot in sharedRoots)
+        {
+            string desktop = Path.Combine(sharedRoot, "Microsoft.WindowsDesktop.App");
+            if (!Directory.Exists(desktop)) continue;
+            var versions = Directory.GetDirectories(desktop)
+                .Select(d => (Dir: d, Version: Version.TryParse(Path.GetFileName(d).Split('-')[0], out var v) ? v : null))
+                .Where(x => x.Version != null && x.Version.Major == Environment.Version.Major)
+                .OrderByDescending(x => x.Version!.Equals(new Version(Environment.Version.Major, Environment.Version.Minor, Environment.Version.Build)))
+                .ThenByDescending(x => x.Version);
+            foreach (var (dir, _) in versions)
+            {
+                if (seen.Add(dir)) yield return dir;
+            }
+        }
     }
 
     /// <summary>Resolves a type name, or returns null.</summary>

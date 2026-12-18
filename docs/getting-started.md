@@ -86,7 +86,7 @@ $" hello" .ToUpper obj.       \ HELLO
 DateTime.Now .Year .          \ the current year
 ```
 
-`forth examples/interop.fs` runs a longer tour, and [interop.md](interop.md)
+`forth examples/notepad.fs` opens a Notepad-style text editor written in Forth (Windows), `forth examples/interop.fs` runs a longer tour, and [interop.md](interop.md)
 explains everything, including NuGet packages and calling Forth from C#.
 
 ## Saving a program

@@ -177,6 +177,32 @@ still work. A call on an object whose type the program never names (for example
 Objects created while the program is being built (top-level code) are not saved
 in the executable. Create them in `MAIN` or in the words it calls.
 
+## Windows Forms and WPF
+
+On Windows, `REFERENCE System.Windows.Forms` (or `PresentationFramework` for WPF)
+finds the Windows Desktop part of .NET, which comes with the .NET Desktop Runtime
+and the SDK. Add `REFERENCE System.Drawing.Common` for fonts, colours and images.
+`forth` and the IDE run Forth on a single-threaded apartment (STA) thread on
+Windows, as Windows Forms needs for file dialogs and the clipboard.
+
+`examples/notepad.fs` is a complete Notepad-style editor in about 250 lines:
+menus with shortcut keys, open and save dialogs, word wrap, a font picker, a
+status bar showing the caret position, and a "save changes?" prompt. Run it with
+`forth examples/notepad.fs`.
+
+```forth
+REFERENCE System.Windows.Forms
+USING System.Windows.Forms
+
+: on-click ( sender args -- ) 2drop $" Hello from Forth" MessageBox.Show(String) drop ;
+: hello-window ( -- )
+  Form.new/0
+  Button.new/0 dup $" Click me" .Text!  dup ['] on-click .Click+
+  over .Controls swap .Add/1
+  Application.Run(Form) ;
+hello-window
+```
+
 ## Threads
 
 A Forth VM is single-threaded. Callbacks that .NET runs on other threads (timers,
