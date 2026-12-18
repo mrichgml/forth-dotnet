@@ -108,7 +108,8 @@ public sealed class NotepadExampleTests : IDisposable
             forth.ClearStacks();
 
             // The shortcut keys are set.
-            Assert.Equal("Ctrl+S", Text(forth, "menubar .Items 0 .Item/1 .DropDownItems 2 .Item/1 .ShortcutKeys Keys.Control Keys.S or = if $\" Ctrl+S\" else $\" wrong\" then"));
+            Assert.Equal([-1L], forth.Run("menubar .Items 0 .Item/1 .DropDownItems 2 .Item/1 .ShortcutKeys Keys.Control Keys.S or ="));
+            forth.ClearStacks();
             Assert.Empty(forth.Stack);
 
             forth.Run("form .Dispose/0");
