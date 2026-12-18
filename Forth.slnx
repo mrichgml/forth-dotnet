@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Forth.Cli/Forth.Cli.csproj" />
+    <Project Path="src/Forth.Engine/Forth.Engine.csproj" />
+    <Project Path="src/Forth.Runtime/Forth.Runtime.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Forth.Tests/Forth.Tests.csproj" />
+  </Folder>
+</Solution>

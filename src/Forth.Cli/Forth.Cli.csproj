@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>forth</AssemblyName>
+    <RootNamespace>Forth.Cli</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>forth</ToolCommandName>
+    <PackageId>Forth.Cli</PackageId>
+    <Description>Forth for .NET: an interactive Forth REPL and file runner.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Forth.Engine\Forth.Engine.csproj" />
+  </ItemGroup>
+</Project>
