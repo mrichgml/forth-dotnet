@@ -31,6 +31,8 @@ public static class Program
         // Forth programs recurse on the .NET stack, so give the interpreter a large one.
         int exitCode = 0;
         var thread = new Thread(() => exitCode = Run(args), 256 * 1024 * 1024);
+        // Windows Forms and WPF programs (and their file dialogs) need a single-threaded apartment.
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
         return exitCode;
