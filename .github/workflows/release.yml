@@ -68,9 +68,12 @@ jobs:
       - name: Publish the IDE and the forth command
         run: |
           out=publish/forth-dotnet-$VERSION-${{ matrix.rid }}
-          dotnet publish src/Forth.Ide -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION -o $out
-          dotnet publish src/Forth.Cli -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION -o $out
-          dotnet publish src/Forth.Lsp -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION -o $out
+          # Windows builds include Windows Forms, so Forth programs such as examples/notepad.fs run without .NET installed.
+          desktop=""
+          if [[ "${{ matrix.rid }}" == win-* ]]; then desktop="-p:ForthWindowsDesktop=true"; fi
+          dotnet publish src/Forth.Ide -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION $desktop -o $out
+          dotnet publish src/Forth.Cli -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION $desktop -o $out
+          dotnet publish src/Forth.Lsp -c Release -r ${{ matrix.rid }} --self-contained -p:Version=$VERSION $desktop -o $out
           find $out -name '*.pdb' -delete
           cp -r examples LICENSE README.md $out/
           cp -r docs $out/docs
@@ -123,9 +126,9 @@ jobs:
       - name: Publish
         shell: bash
         run: |
-          dotnet publish src/Forth.Ide -c Release -r win-x64 --self-contained -p:Version=$VERSION -o artifacts/win-x64
-          dotnet publish src/Forth.Cli -c Release -r win-x64 --self-contained -p:Version=$VERSION -o artifacts/win-x64
-          dotnet publish src/Forth.Lsp -c Release -r win-x64 --self-contained -p:Version=$VERSION -o artifacts/win-x64
+          dotnet publish src/Forth.Ide -c Release -r win-x64 --self-contained -p:Version=$VERSION -p:ForthWindowsDesktop=true -o artifacts/win-x64
+          dotnet publish src/Forth.Cli -c Release -r win-x64 --self-contained -p:Version=$VERSION -p:ForthWindowsDesktop=true -o artifacts/win-x64
+          dotnet publish src/Forth.Lsp -c Release -r win-x64 --self-contained -p:Version=$VERSION -p:ForthWindowsDesktop=true -o artifacts/win-x64
           find artifacts/win-x64 -name '*.pdb' -delete
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
@@ -141,11 +144,26 @@ jobs:
       - name: Check a silent install works
         shell: pwsh
         run: |
+          # Install the 1.0.0 release first, then this build over it with no folder given:
+          # an upgrade must reuse the existing installation without uninstalling.
+          Invoke-WebRequest https://github.com/mrichgml/forth-dotnet/releases/download/v1.0.0/forth-dotnet-1.0.0-windows-x64-setup.exe -OutFile old-setup.exe
+          Start-Process .\old-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/DIR=C:\forth-test' -Wait
+          if (-not (Test-Path C:\forth-test\forth.exe)) { throw "the 1.0.0 installer did not install" }
           $setup = Get-ChildItem installer\*.exe | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/DIR=C:\forth-test' -Wait
+          Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER' -Wait
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1C2E4B-8A7D-4C1E-9E52-FD0A6B3C2D71}_is1'
+          $entry = Get-ItemProperty $key
+          Write-Output "installed: $($entry.DisplayVersion) in $($entry.InstallLocation)"
+          if ($entry.DisplayVersion -ne ($env:VERSION -split '-')[0]) { throw "the upgrade did not replace the old version" }
+          if ($entry.InstallLocation.TrimEnd('\') -ne 'C:\forth-test') { throw "the upgrade did not reuse the existing folder" }
           $out = & C:\forth-test\forth.exe -e "2 3 + ."
           Write-Output "forth printed: $out"
           if ($out -notmatch '5') { throw "installed forth did not work" }
+          if (-not (Test-Path C:\forth-test\System.Windows.Forms.dll)) { throw "Windows Forms is not in the installed files" }
+          # A Forth program can create a Windows Forms window with the installed files.
+          $out = & C:\forth-test\forth.exe -e 'REFERENCE System.Windows.Forms  System.Windows.Forms.Form.new/0 dup $" forms-ok" .Text! .Text obj. bye'
+          Write-Output "forms check: $out"
+          if ($out -notmatch 'forms-ok') { throw "Windows Forms did not load in the installed forth" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer

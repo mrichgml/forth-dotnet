@@ -14,6 +14,16 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <!-- The Windows downloads are built with -p:ForthWindowsDesktop=true, so they include Windows
+       Forms and Forth programs can use it (REFERENCE System.Windows.Forms) on a PC that has
+       no .NET installed. -->
+  <PropertyGroup Condition="'$(ForthWindowsDesktop)' == 'true'">
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ForthWindowsDesktop)' == 'true'">
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
