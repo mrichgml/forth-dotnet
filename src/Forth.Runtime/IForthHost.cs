@@ -8,4 +8,10 @@ public interface IForthHost
 {
     /// <summary>Interprets the string at <paramref name="addr"/> as Forth source (EVALUATE).</summary>
     void Evaluate(long addr, long len);
+
+    /// <summary>The number of nested input sources (saved by CATCH).</summary>
+    int InputDepth { get; }
+
+    /// <summary>Drops nested input sources back to <paramref name="depth"/> (when CATCH catches).</summary>
+    void RestoreInputDepth(int depth);
 }

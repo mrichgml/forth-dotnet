@@ -13,6 +13,14 @@ public static class Program
           forth run <file.fs> [...] Same as above
           forth -i <file.fs> [...]  Run source files, then start the REPL
           forth -e "<forth code>"   Evaluate code, then exit
+          forth build <file.fs> [...] [options]
+                                    Compile to a .NET assembly. Options:
+                                      -o <path>       output (default: <first file>.dll)
+                                      --exe           make a runnable program (dotnet app.dll)
+                                      --native        make a native executable (Native AOT)
+                                      --entry <word>  word to run at start-up (default: MAIN)
+                                      -r <rid>        native target, e.g. win-x64 (default: this machine)
+                                      --no-optimize   turn off the virtual-stack optimiser
           forth --help              Show this help
         """;
 
@@ -28,6 +36,8 @@ public static class Program
 
     private static int Run(string[] args)
     {
+        if (args.Length > 0 && args[0] == "build") return BuildCommand.Run(args[1..]);
+
         var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = false };
         var engine = new ForthEngine(output, Console.In);
         bool interactive = args.Length == 0;

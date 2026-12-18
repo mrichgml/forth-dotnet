@@ -120,6 +120,10 @@ public static class IoWords
         vm.Push(t.Year);
     }
 
+    [ForthWord("UTIME", Effect = "( -- ud )", Doc = "Microseconds since 1 January 1970 (UTC), as a double.")]
+    public static void UTime(ForthVM vm) =>
+        vm.PushDouble((DateTime.UtcNow - DateTime.UnixEpoch).Ticks / 10);
+
     [ForthWord("BYE", Effect = "( -- )")]
     public static void Bye(ForthVM vm) => throw new ForthByeException();
 

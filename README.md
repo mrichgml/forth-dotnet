@@ -1,11 +1,12 @@
 # Forth for .NET
 
 A Forth development environment for .NET: an interactive REPL, a file runner, and
-an engine that compiles every Forth definition straight to .NET IL. Later
-milestones add saved assemblies and native executables, .NET interop, and a
-cross-platform IDE with a live stack viewer.
+an engine that compiles every Forth definition straight to .NET IL, and
+`forth build`, which saves programs as .NET assemblies or native executables.
+Later milestones add .NET interop and a cross-platform IDE with a live stack
+viewer.
 
-**Status: milestone 1 (engine and REPL).** The engine passes the Forth 2012
+**Status: milestone 2 (compiler to IL).** The engine passes the Forth 2012
 standard test suite for the Core, Core Extension, Double-Number, Exception,
 Search-Order and String word sets with zero errors.
 
@@ -26,20 +27,28 @@ dotnet run --project src/Forth.Cli -- examples/hello.fs  # run a file
 ```
 
 See [docs/getting-started.md](docs/getting-started.md) for installing the
-`forth` command and a first session.
+`forth` command and a first session, and [docs/compiling.md](docs/compiling.md)
+for building programs:
+
+```sh
+forth build app.fs --exe      # app.dll: run with "dotnet app.dll"
+forth build app.fs --native   # a native executable (Native AOT)
+```
 
 ## How it works
 
 | Project | Role |
 | --- | --- |
 | `Forth.Runtime` | The VM: 64-bit cells, data and return stacks, byte-addressed memory, and the primitive words. The only part a compiled program will need. |
-| `Forth.Engine` | Dictionary, outer interpreter, and the code generator that turns each colon definition into a `DynamicMethod`. |
-| `Forth.Cli` | The `forth` command: REPL and file runner. |
+| `Forth.Engine` | Dictionary, outer interpreter, and the code generator. Each colon definition is recorded as a small IR, then emitted as IL into a `DynamicMethod` (REPL) or a saved assembly (`forth build`). |
+| `Forth.Cli` | The `forth` command: REPL, file runner and `forth build`. |
 | `Forth.Tests` | xUnit tests, plus the Forth 2012 standard test suite. |
 
 Each colon definition compiles to a static method `void Word(ForthVM vm)`. Calls
 between words are direct IL `call` instructions, so the .NET JIT compiles and
-inlines Forth code like any other .NET code. Primitives are C# methods marked
+inlines Forth code like any other .NET code. An optimiser keeps the top of the
+data stack in IL locals and folds constants, so `DUP *` or `SWAP OVER` cost no
+memory traffic (a recursive `fib` runs about five times faster than without it). Primitives are C# methods marked
 with `[ForthWord("NAME")]`; the engine finds them at start-up, and their stack
 effects feed `HELP`.
 
@@ -68,8 +77,8 @@ CI does this on Windows, macOS and Linux.
 
 ## Roadmap
 
-1. **Engine and REPL** (this release)
-2. Compiler to IL: stack-effect optimisation, `forth build` to `.dll`, `.exe` and native executables
+1. Engine and REPL (done)
+2. **Compiler to IL**: stack-effect optimisation, `forth build` to `.dll`, `.exe` and native executables (this release)
 3. .NET interop: `REFERENCE`, `USING`, calling .NET members, `EXPORT` to C#
 4. IDE: Avalonia editor, syntax highlighting, stack viewer, debugger
 5. Polish and 1.0 release: VS Code support, tutorial, installers

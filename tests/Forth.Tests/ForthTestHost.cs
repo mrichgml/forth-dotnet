@@ -8,9 +8,9 @@ internal sealed class ForthTestHost
 {
     private readonly StringWriter _out = new();
 
-    public ForthTestHost(string input = "")
+    public ForthTestHost(string input = "", bool optimize = true)
     {
-        Engine = new ForthEngine(_out, new StringReader(input));
+        Engine = new ForthEngine(_out, new StringReader(input)) { Optimize = optimize };
     }
 
     public ForthEngine Engine { get; }
