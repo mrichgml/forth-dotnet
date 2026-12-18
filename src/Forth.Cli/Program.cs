@@ -18,6 +18,8 @@ public static class Program
                                       -o <path>       output (default: <first file>.dll)
                                       --exe           make a runnable program (dotnet app.dll)
                                       --native        make a native executable (Native AOT)
+                                      --native-lib    make a native shared library of the EXPORTed
+                                                      words, with a C header (Native AOT)
                                       --entry <word>  word to run at start-up (default: MAIN)
                                       -r <rid>        native target, e.g. win-x64 (default: this machine)
                                       --no-optimize   turn off the virtual-stack optimiser

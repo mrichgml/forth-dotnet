@@ -3,7 +3,8 @@
 Every colon definition is compiled to .NET IL as soon as you type `;`, so the
 REPL already runs JIT-compiled code. `forth build` goes one step further and
 saves a program to disk: as a .NET library, as a program you run with `dotnet`,
-or as a native executable that needs no .NET runtime at all.
+as a native executable that needs no .NET runtime at all, or as a native library
+that C, C++, Python, Rust and other languages can call.
 
 ## A first build
 
@@ -28,8 +29,9 @@ forth build app.fs --native     # a single native executable called app
 | `-o <path>` | Output file. Default: the first source file's name. |
 | `--exe` | Make a runnable program (`dotnet app.dll`). |
 | `--native` | Make a native executable with .NET Native AOT. Implies `--exe`. |
+| `--native-lib` | Make a native shared library (`.dll`, `.so` or `.dylib`) of the `EXPORT`ed words, with a C header. |
 | `--entry <word>` | Word to run at start-up. Default: `MAIN`. |
-| `-r <rid>` | Target for `--native`, such as `win-x64`, `linux-x64` or `osx-arm64`. Default: this machine. |
+| `-r <rid>` | Target for `--native` and `--native-lib`, such as `win-x64`, `linux-x64` or `osx-arm64`. Default: this machine. |
 | `--no-optimize` | Turn off the virtual-stack optimiser (useful when hunting a compiler bug). |
 
 Without `--exe` or `--native` you get a library: a `.dll` that C# code can load.
@@ -69,6 +71,101 @@ Reference both the built `.dll` and `Forth.Runtime.dll`. See
 [interop.md](interop.md#calling-forth-from-c) for the types you can use.
 `CreateVM()` gives you a fresh VM if you want to drive the stacks yourself.
 
+To run Forth *source* inside a .NET app at run time (rather than calling words
+compiled in advance), see [embedding.md](embedding.md).
+
+## Native libraries for C, Python and other languages
+
+`--native-lib` turns the `EXPORT`ed words into plain C functions in a native
+shared library. Programs written in any language that can call C (C, C++, Python,
+Rust, Go, Delphi, ...) can use it, and the machine running them does not need
+.NET installed.
+
+```forth
+\ mathlib.fs
+: square ( n -- n*n ) dup * ;
+: hypot ( F: x y -- r ) fdup f* fswap fdup f* f+ fsqrt ;
+: greet ( str -- str ) $" Hello, " swap String.Concat/2 ;
+EXPORT square ( long -- long )
+EXPORT hypot ( double double -- double )
+EXPORT greet ( string -- string )
+```
+
+```sh
+forth build mathlib.fs --native-lib     # mathlib.so (mathlib.dll on Windows) and mathlib.h
+```
+
+The header `mathlib.h` declares one function per exported word. Function names
+are the library name, an underscore, and the word name in lower case with any
+character that C does not allow turned into `_` (`safe-div` becomes
+`mathlib_safe_div`, `even?` becomes `mathlib_even_`):
+
+```c
+#include <stdio.h>
+#include "mathlib.h"
+
+int main(void) {
+    printf("%lld\n", (long long)mathlib_square(7));   /* 49 */
+    printf("%g\n", mathlib_hypot(3, 4));               /* 5 */
+    char* s = mathlib_greet("World");
+    printf("%s\n", s);                                 /* Hello, World */
+    mathlib_free(s);
+    return 0;
+}
+```
+
+From Python, with the standard `ctypes` module:
+
+```python
+import ctypes
+lib = ctypes.CDLL("./mathlib.so")          # "mathlib.dll" on Windows
+lib.mathlib_square.restype = ctypes.c_int64
+lib.mathlib_square.argtypes = [ctypes.c_int64]
+print(lib.mathlib_square(12))              # 144
+```
+
+### Types
+
+| EXPORT type | C type |
+| --- | --- |
+| `long`, `int`, `short`, `sbyte` | `int64_t`, `int32_t`, `int16_t`, `int8_t` |
+| `ulong`, `uint`, `ushort`, `byte` | `uint64_t`, `uint32_t`, `uint16_t`, `uint8_t` |
+| `double`, `float` | `double`, `float` |
+| `bool` | `int32_t` (1 for true, 0 for false) |
+| `string` (parameter) | `const char*`, UTF-8. Forth gets a .NET string; use `STR>` for `( c-addr u )`. |
+| `string` (result) | `char*`, UTF-8. Free it with `<lib>_free`. |
+
+Objects cannot cross into C, so the build stops if an exported word uses
+any other type.
+
+### Errors
+
+If the Forth code fails (for example a division by zero or an exception from a
+.NET call), the function returns 0 (or `NULL`) and `<lib>_last_error()` returns
+the error message. After a call that worked it returns `NULL`. The message stays
+valid until the next call on the same thread; do not free it.
+
+```c
+mathlib_safe_div(10, 0);
+const char* err = mathlib_last_error();
+if (err) printf("Forth said: %s\n", err);      /* Forth said: Division by zero */
+```
+
+### Things to know
+
+- All exported functions share one Forth system, created on the first call, so
+  variables keep their values between calls. Calls from several threads take
+  turns.
+- Building needs the same tools as `--native`: see
+  [Requirements for native builds](#requirements-for-native-builds).
+- A `.dbg` (Linux) or `.pdb` (Windows) file with debug symbols is written next
+  to the library. You do not need to ship it.
+- `-r` builds for another processor (`linux-arm64`, `win-arm64`), but not for
+  another operating system: build Windows libraries on Windows and Linux
+  libraries on Linux.
+- A native library cannot be referenced from a .NET project. From C#, reference
+  the IL `.dll` from a plain `forth build` instead.
+
 ## What a compiled program cannot do
 
 A compiled program contains your words and the runtime, but not the interpreter
@@ -89,7 +186,7 @@ what the interpreter prints.
 
 ## Requirements for native builds
 
-`--native` needs the .NET 10 SDK and the platform's native linker:
+`--native` and `--native-lib` need the .NET 10 SDK and the platform's native linker:
 
 - **Windows**: Visual Studio 2022 or later with the "Desktop development with C++" workload.
 - **Linux**: `clang` and `zlib1g-dev` (Debian/Ubuntu) or the equivalent.

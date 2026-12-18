@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
@@ -22,6 +23,7 @@
     <ProjectReference Include="..\..\src\Forth.Engine\Forth.Engine.csproj" />
     <ProjectReference Include="..\..\src\Forth.Tools\Forth.Tools.csproj" />
     <ProjectReference Include="..\..\src\Forth.Lsp\Forth.Lsp.csproj" />
+    <ProjectReference Include="..\..\src\Forth.Cli\Forth.Cli.csproj" />
   </ItemGroup>
 
 </Project>

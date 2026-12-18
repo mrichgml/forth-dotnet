@@ -26,7 +26,14 @@ public sealed class BuildOptions
 }
 
 /// <summary>What a build produced.</summary>
-public sealed record BuildResult(string AssemblyPath, string PdbPath, string TypeName, int WordCount, int MethodCount);
+public sealed record BuildResult(string AssemblyPath, string PdbPath, string TypeName, int WordCount, int MethodCount)
+{
+    /// <summary>The public method generated for each EXPORTed word.</summary>
+    public IReadOnlyList<ExportedMethod> ExportedMethods { get; init; } = [];
+}
+
+/// <summary>An EXPORTed word and the name of its public method in the saved assembly.</summary>
+public sealed record ExportedMethod(Interop.Export Export, string MethodName);
 
 /// <summary>
 /// Writes the engine's current dictionary to a .NET assembly with PersistedAssemblyBuilder.
@@ -204,7 +211,7 @@ internal sealed class AssemblyWriter
                 """);
         }
 
-        return new BuildResult(outPath, pdbPath, typeName, _wordMethods.Count, parts.Count);
+        return new BuildResult(outPath, pdbPath, typeName, _wordMethods.Count, parts.Count) { ExportedMethods = _exported };
     }
 
     // ---------------- Init ----------------
@@ -286,7 +293,9 @@ internal sealed class AssemblyWriter
     /// </summary>
     private void EmitExport(TypeBuilder tb, Interop.Export ex, FieldBuilder vmField, MethodBuilder create)
     {
-        var mb = tb.DefineMethod(UniqueName(ex.MethodName), MethodAttributes.Public | MethodAttributes.Static, ex.Result ?? typeof(void), ex.Parameters);
+        string methodName = UniqueName(ex.MethodName);
+        _exported.Add(new ExportedMethod(ex, methodName));
+        var mb = tb.DefineMethod(methodName, MethodAttributes.Public | MethodAttributes.Static, ex.Result ?? typeof(void), ex.Parameters);
         for (int i = 0; i < ex.Parameters.Length; i++) mb.DefineParameter(i + 1, ParameterAttributes.None, "arg" + (i + 1));
         var il = mb.GetILGenerator();
 
@@ -389,6 +398,8 @@ internal sealed class AssemblyWriter
     internal static bool IsRuntimeMethod(MethodInfo m) => m.DeclaringType?.Assembly == typeof(ForthVM).Assembly;
 
     // ---------------- Names ----------------
+
+    private readonly List<ExportedMethod> _exported = new();
 
     private string UniqueName(string name)
     {
