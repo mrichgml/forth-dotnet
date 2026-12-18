@@ -2,9 +2,11 @@
 
 A Forth development environment for .NET: an interactive REPL, a file runner, and
 an engine that compiles every Forth definition straight to .NET IL, and
-`forth build`, which saves programs as .NET assemblies or native executables.
-Forth code can call any .NET library directly, and a cross-platform IDE gives
-you an editor with highlighting, a live stack viewer and a debugger.
+`forth build`, which saves programs as .NET assemblies, native executables or
+native libraries that C, Python and other languages can call. Forth code can call
+any .NET library directly, the `Forth.Engine` package runs Forth inside your own
+.NET app, and a cross-platform IDE gives you an editor with highlighting, a live
+stack viewer and a debugger.
 
 **Status: 1.0 release candidate.** The engine passes the Forth 2012
 standard test suite for the Core, Core Extension, Double-Number, Exception,
@@ -47,7 +49,7 @@ lessons, from the stack to building a program.
 
 See [docs/getting-started.md](docs/getting-started.md) for installing the
 `forth` command and a first session, [docs/ide.md](docs/ide.md) for the IDE, [docs/vscode.md](docs/vscode.md) for VS Code and other editors, [docs/compiling.md](docs/compiling.md)
-for building programs, [docs/interop.md](docs/interop.md) for using .NET
+for building programs and native libraries, [docs/embedding.md](docs/embedding.md) for running Forth inside your own .NET app, [docs/interop.md](docs/interop.md) for using .NET
 libraries, and [docs/reversible.md](docs/reversible.md) for `ATTEMPT ... ORELSE ... THEN`,
 which rolls the machine back when a risky path fails:
 

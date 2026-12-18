@@ -11,6 +11,10 @@
 | VS Code | `forth-dotnet-vscode-….vsix`: in VS Code open Extensions, click **…**, choose **Install from VSIX…**. See [docs/vscode.md](https://github.com/mrichgml/forth-dotnet/blob/main/docs/vscode.md). |
 
 The downloads include everything they need; .NET does not have to be installed.
-`forth build --native` needs the .NET 10 SDK.
+`forth build --native` and `--native-lib` need the .NET 10 SDK.
+
+To run Forth inside your own .NET app, add the `Forth.Engine` package (the
+`.nupkg` files are attached below if it is not on nuget.org yet). See
+[docs/embedding.md](https://github.com/mrichgml/forth-dotnet/blob/main/docs/embedding.md).
 
 New to Forth? Start with the [tutorial](https://github.com/mrichgml/forth-dotnet/blob/main/docs/tutorial/README.md).

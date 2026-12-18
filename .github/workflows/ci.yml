@@ -12,7 +12,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -31,6 +31,8 @@ jobs:
         shell: bash
         env:
           FORTH2012_SUITE: ${{ runner.temp }}/forth2012-test-suite/src
+          # Also compile real native executables and libraries with Native AOT.
+          FORTH_NATIVE_TESTS: "1"
         run: dotnet test --configuration Release --no-build
 
   vscode:

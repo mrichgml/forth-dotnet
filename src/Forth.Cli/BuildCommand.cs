@@ -13,7 +13,7 @@ internal static class BuildCommand
     {
         var files = new List<string>();
         string? output = null, entry = null, rid = null;
-        bool exe = false, native = false, optimize = true;
+        bool exe = false, native = false, nativeLib = false, optimize = true;
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -23,6 +23,7 @@ internal static class BuildCommand
                 case "-r" when i + 1 < args.Length: rid = args[++i]; break;
                 case "--exe": exe = true; break;
                 case "--native": native = true; break;
+                case "--native-lib": nativeLib = true; break;
                 case "--no-optimize": optimize = false; break;
                 default:
                     if (args[i].StartsWith('-'))
@@ -40,6 +41,11 @@ internal static class BuildCommand
             return 2;
         }
 
+        if (nativeLib && (native || exe))
+        {
+            Console.Error.WriteLine("forth build: --native-lib makes a library, so it cannot be combined with --exe or --native.");
+            return 2;
+        }
         exe |= native;
         string baseName = Path.GetFileNameWithoutExtension(files[0]);
         var stdout = new StreamWriter(Console.OpenStandardOutput());
@@ -50,6 +56,8 @@ internal static class BuildCommand
             foreach (var f in files) engine.IncludeFile(f);
             stdout.Flush();
             if (exe && entry == null) entry = "MAIN";
+
+            if (nativeLib) return NativeLibBuilder.Build(engine, baseName, output, rid, optimize);
 
             if (!native)
             {
@@ -76,7 +84,7 @@ internal static class BuildCommand
     /// An ILLink descriptor that keeps every member of the types .NET calls use, so
     /// calls that pick an overload at run time still work after trimming.
     /// </summary>
-    private static string RootsDescriptor(IEnumerable<Type> types)
+    internal static string RootsDescriptor(IEnumerable<Type> types)
     {
         var sb = new System.Text.StringBuilder("<linker>\n");
         foreach (var g in types.Select(t => t.IsGenericType ? t.GetGenericTypeDefinition() : t).Distinct().GroupBy(t => t.Assembly.GetName().Name))
@@ -111,11 +119,7 @@ internal static class BuildCommand
                 Optimize = optimize,
             });
 
-            string refs = string.Join("\n", engine.Types.References.Where(x => x.Path != null).Select(x =>
-            {
-                string n = Path.GetFileNameWithoutExtension(x.Path!);
-                return $"<Reference Include=\"{n}\"><HintPath>{n}.dll</HintPath></Reference>";
-            }));
+            string refs = ReferenceItems(engine);
             File.WriteAllText(Path.Combine(work, "roots.xml"), RootsDescriptor(engine.InteropTypes()));
             File.WriteAllText(Path.Combine(work, "Launcher.csproj"), $"""
                 <Project Sdk="Microsoft.NET.Sdk">
@@ -154,23 +158,7 @@ internal static class BuildCommand
                 """);
 
             Console.WriteLine($"Compiling {exeName} to native code for {rid} (this takes a minute)...");
-            var psi = new ProcessStartInfo("dotnet", ["publish", "Launcher.csproj", "-c", "Release", "-r", rid, "-o", outDir, "--nologo", "-v", "quiet"])
-            {
-                WorkingDirectory = work,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start dotnet");
-            string stdout = p.StandardOutput.ReadToEnd();
-            string stderr = p.StandardError.ReadToEnd();
-            p.WaitForExit();
-            if (p.ExitCode != 0)
-            {
-                Console.Error.WriteLine("Native AOT compilation failed:");
-                Console.Error.WriteLine(stdout);
-                Console.Error.WriteLine(stderr);
-                return 1;
-            }
+            if (!Publish(work, rid, outDir)) return 1;
             string exePath = Path.Combine(outDir, exeName + (rid.StartsWith("win") ? ".exe" : ""));
             Console.WriteLine($"Wrote {exePath}");
             return 0;
@@ -181,7 +169,36 @@ internal static class BuildCommand
         }
     }
 
-    private static string DefaultRid()
+    /// <summary>MSBuild Reference items for the assemblies the program REFERENCEd.</summary>
+    internal static string ReferenceItems(ForthEngine engine) =>
+        string.Join("\n", engine.Types.References.Where(x => x.Path != null).Select(x =>
+        {
+            string n = Path.GetFileNameWithoutExtension(x.Path!);
+            return $"<Reference Include=\"{n}\"><HintPath>{n}.dll</HintPath></Reference>";
+        }));
+
+    /// <summary>Runs <c>dotnet publish</c> on the generated Launcher.csproj in <paramref name="work"/>.</summary>
+    internal static bool Publish(string work, string rid, string outDir)
+    {
+        var psi = new ProcessStartInfo("dotnet", ["publish", "Launcher.csproj", "-c", "Release", "-r", rid, "-o", outDir, "--nologo", "-v", "quiet"])
+        {
+            WorkingDirectory = work,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start dotnet");
+        var stderrTask = p.StandardError.ReadToEndAsync();
+        string stdout = p.StandardOutput.ReadToEnd();
+        string stderr = stderrTask.Result;
+        p.WaitForExit();
+        if (p.ExitCode == 0) return true;
+        Console.Error.WriteLine("Native AOT compilation failed:");
+        Console.Error.WriteLine(stdout);
+        Console.Error.WriteLine(stderr);
+        return false;
+    }
+
+    internal static string DefaultRid()
     {
         string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
         string arch = RuntimeInformation.OSArchitecture switch
@@ -193,7 +210,7 @@ internal static class BuildCommand
         return $"{os}-{arch}";
     }
 
-    private static string SafeId(string s)
+    internal static string SafeId(string s)
     {
         var chars = s.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray();
         string id = new(chars);
