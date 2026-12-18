@@ -84,7 +84,7 @@ public static class ControlRuntime
     public static void Catch(ForthVM vm)
     {
         long xt = vm.Pop();
-        int sp = vm.Sp, rp = vm.Rp;
+        int sp = vm.Sp, rp = vm.Rp, fp = vm.Fp;
         int depth = vm.Host?.InputDepth ?? 0;
         try
         {
@@ -95,6 +95,8 @@ public static class ControlRuntime
         {
             vm.Sp = Math.Min(sp, vm.DS.Length);
             vm.Rp = rp;
+            vm.Fp = Math.Min(fp, vm.FS.Length);
+            if (ex is not ForthException || ex.InnerException != null) vm.LastException = ex is ForthException ? ex.InnerException : ex;
             vm.Host?.RestoreInputDepth(depth);
             vm.Push(ForthException.CodeOf(ex));
         }

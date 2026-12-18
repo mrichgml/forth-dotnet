@@ -30,8 +30,8 @@ public sealed record BuildResult(string AssemblyPath, string PdbPath, string Typ
 
 /// <summary>
 /// Writes the engine's current dictionary to a .NET assembly with PersistedAssemblyBuilder.
-/// Every colon definition becomes a public static method on a generated
-/// <c>ForthProgram</c> class; a generated <c>Init</c> method restores the data space and
+/// Every colon definition becomes an internal static method on a generated
+/// <c>ForthProgram</c> class, and EXPORTed words get typed public wrappers; a generated <c>Init</c> method restores the data space and
 /// the execution-token table, so the saved program behaves as it did in the engine.
 /// </summary>
 internal sealed class AssemblyWriter
@@ -40,6 +40,10 @@ internal sealed class AssemblyWriter
     private static readonly MethodInfo MRegisterXt = typeof(ForthVM).GetMethod(nameof(ForthVM.RegisterXt))!;
     private static readonly MethodInfo MLoadImage = typeof(RuntimeSupport).GetMethod(nameof(RuntimeSupport.LoadImage))!;
     private static readonly MethodInfo MRunProgram = typeof(RuntimeSupport).GetMethod(nameof(RuntimeSupport.RunProgram))!;
+    private static readonly MethodInfo MDefineSite = typeof(Forth.Runtime.Interop.RuntimeInterop).GetMethod(nameof(Forth.Runtime.Interop.RuntimeInterop.DefineSite))!;
+    private static readonly MethodInfo MGetTypeFromHandle = typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!;
+    private static readonly MethodInfo PopArgDef = typeof(Forth.Runtime.Interop.Marshaller).GetMethod(nameof(Forth.Runtime.Interop.Marshaller.PopArg))!;
+    private static readonly MethodInfo PushResultDef = typeof(Forth.Runtime.Interop.Marshaller).GetMethod(nameof(Forth.Runtime.Interop.Marshaller.PushResult))!;
     private static readonly ConstructorInfo VmCtor = typeof(ForthVM).GetConstructor([typeof(int), typeof(int), typeof(TextWriter), typeof(TextReader)])!;
 
     private readonly ForthEngine _engine;
@@ -85,7 +89,7 @@ internal sealed class AssemblyWriter
             {
                 var part = def.Parts[i];
                 string name = UniqueName(string.IsNullOrEmpty(part.Name) ? "noname" : part.Name);
-                var mb = tb.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, typeof(void), [typeof(ForthVM)]);
+                var mb = tb.DefineMethod(name, MethodAttributes.Assembly | MethodAttributes.Static, typeof(void), [typeof(ForthVM)]);
                 mb.DefineParameter(1, ParameterAttributes.None, "vm");
                 parts.Add((part, mb, def));
                 if (i == 0) _wordMethods[def.Word] = mb;
@@ -125,7 +129,14 @@ internal sealed class AssemblyWriter
         cil.Emit(OpCodes.Call, init);
         cil.Emit(OpCodes.Ret);
 
-        // 5. Main, for executables.
+        // 5. Typed public methods for EXPORTed words, sharing one VM.
+        if (_engine.Exports.Count > 0)
+        {
+            var vmField = tb.DefineField("VM", typeof(ForthVM), FieldAttributes.Public | FieldAttributes.Static);
+            foreach (var ex in _engine.Exports) EmitExport(tb, ex, vmField, create);
+        }
+
+        // 6. Main, for executables.
         MethodBuilder? main = null;
         if (_options.Executable && entry != null)
         {
@@ -141,7 +152,7 @@ internal sealed class AssemblyWriter
 
         tb.CreateType();
 
-        // 6. Serialise the assembly and its portable PDB.
+        // 7. Serialise the assembly and its portable PDB.
         var metadata = ab.GenerateMetadata(out BlobBuilder ilStream, out BlobBuilder fieldData, out MetadataBuilder pdbBuilder);
         var entryHandle = main != null ? MetadataTokens.MethodDefinitionHandle(main.MetadataToken) : default;
         string pdbPath = Path.ChangeExtension(outPath, ".pdb");
@@ -165,12 +176,19 @@ internal sealed class AssemblyWriter
         peBuilder.Serialize(peBlob);
         using (var fs = File.Create(outPath)) peBlob.WriteContentTo(fs);
 
-        // 7. Beside it: the runtime library, and for executables a runtimeconfig.json.
+        // 8. Beside it: the runtime library and REFERENCE'd assemblies, and for executables a runtimeconfig.json.
         string outDir = Path.GetDirectoryName(outPath)!;
         string runtimeDll = typeof(ForthVM).Assembly.Location;
         if (!string.IsNullOrEmpty(runtimeDll))
         {
             File.Copy(runtimeDll, Path.Combine(outDir, Path.GetFileName(runtimeDll)), overwrite: true);
+        }
+        foreach (var (_, refPath) in _engine.Types.References)
+        {
+            if (refPath == null) continue;
+            string dest = Path.Combine(outDir, Path.GetFileName(refPath));
+            if (!string.Equals(Path.GetFullPath(refPath), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+                File.Copy(refPath, dest, overwrite: true);
         }
         if (main != null)
         {
@@ -202,6 +220,21 @@ internal sealed class AssemblyWriter
         il.Emit(OpCodes.Ldc_I8, strings);
         il.Emit(OpCodes.Call, MLoadImage);
 
+        // Recreate the .NET call sites that compiled code refers to by number.
+        foreach (var site in vm.Sites)
+        {
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldc_I4, (int)site.Kind);
+            EmitType(il, site.Type);
+            il.Emit(OpCodes.Ldstr, site.Member);
+            il.Emit(OpCodes.Ldc_I4, site.Argc);
+            EmitTypeArray(il, site.Signature);
+            EmitTypeArray(il, site.GenericArgs);
+            il.Emit(OpCodes.Ldstr, site.Text);
+            il.Emit(site.TypedInstance ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Call, MDefineSite);
+        }
+
         // Register every xt in order so stored xts (DEFER, ' tables) keep their meaning.
         int count = vm.XtTable.Count;
         for (int xt = 1; xt < count; xt++)
@@ -212,6 +245,80 @@ internal sealed class AssemblyWriter
             else EmitXtDelegate(il, w);
             il.Emit(OpCodes.Call, MRegisterXt);
             il.Emit(OpCodes.Pop);
+        }
+        il.Emit(OpCodes.Ret);
+    }
+
+    private static void EmitType(ILGenerator il, Type? t)
+    {
+        if (t == null)
+        {
+            il.Emit(OpCodes.Ldnull);
+            return;
+        }
+        il.Emit(OpCodes.Ldtoken, t);
+        il.Emit(OpCodes.Call, MGetTypeFromHandle);
+    }
+
+    private static void EmitTypeArray(ILGenerator il, Type[]? types)
+    {
+        if (types == null)
+        {
+            il.Emit(OpCodes.Ldnull);
+            return;
+        }
+        il.Emit(OpCodes.Ldc_I4, types.Length);
+        il.Emit(OpCodes.Newarr, typeof(Type));
+        for (int i = 0; i < types.Length; i++)
+        {
+            il.Emit(OpCodes.Dup);
+            il.Emit(OpCodes.Ldc_I4, i);
+            EmitType(il, types[i]);
+            il.Emit(OpCodes.Stelem_Ref);
+        }
+    }
+
+    // ---------------- EXPORT ----------------
+
+    /// <summary>
+    /// <c>public static R Name(P1 a, ...)</c>: pushes the arguments onto the shared VM's
+    /// stacks, runs the word, and pops the result.
+    /// </summary>
+    private void EmitExport(TypeBuilder tb, Interop.Export ex, FieldBuilder vmField, MethodBuilder create)
+    {
+        var mb = tb.DefineMethod(UniqueName(ex.MethodName), MethodAttributes.Public | MethodAttributes.Static, ex.Result ?? typeof(void), ex.Parameters);
+        for (int i = 0; i < ex.Parameters.Length; i++) mb.DefineParameter(i + 1, ParameterAttributes.None, "arg" + (i + 1));
+        var il = mb.GetILGenerator();
+
+        var ready = il.DefineLabel();
+        il.Emit(OpCodes.Ldsfld, vmField);
+        il.Emit(OpCodes.Brtrue, ready);
+        il.Emit(OpCodes.Call, create);
+        il.Emit(OpCodes.Stsfld, vmField);
+        il.MarkLabel(ready);
+
+        for (int i = 0; i < ex.Parameters.Length; i++)
+        {
+            il.Emit(OpCodes.Ldsfld, vmField);
+            il.Emit(OpCodes.Ldarg, i);
+            il.Emit(OpCodes.Call, PushResultDef.MakeGenericMethod(ex.Parameters[i]));
+        }
+
+        il.Emit(OpCodes.Ldsfld, vmField);
+        if (ex.Word.Kind == WordKind.Colon && _wordMethods.TryGetValue(ex.Word, out var target))
+        {
+            il.Emit(OpCodes.Call, target);
+        }
+        else
+        {
+            il.Emit(OpCodes.Ldc_I8, (long)ex.Word.Xt);
+            il.Emit(OpCodes.Call, typeof(ForthVM).GetMethod(nameof(ForthVM.ExecuteXt))!);
+        }
+
+        if (ex.Result != null)
+        {
+            il.Emit(OpCodes.Ldsfld, vmField);
+            il.Emit(OpCodes.Call, PopArgDef.MakeGenericMethod(ex.Result));
         }
         il.Emit(OpCodes.Ret);
     }
@@ -249,6 +356,10 @@ internal sealed class AssemblyWriter
             case WordKind.TwoValue:
                 il.Emit(OpCodes.Ldc_I8, w.Body);
                 il.Emit(OpCodes.Call, Support(nameof(RuntimeSupport.TwoValue)));
+                return;
+            case WordKind.FValue:
+                il.Emit(OpCodes.Ldc_I8, w.Body);
+                il.Emit(OpCodes.Call, Support(nameof(RuntimeSupport.FValue)));
                 return;
             case WordKind.Deferred:
                 il.Emit(OpCodes.Ldc_I8, w.Body);

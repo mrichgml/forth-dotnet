@@ -32,6 +32,20 @@ public static class ForthError
     public const int UnexpectedEndOfFile = -39;
     public const int InvalidBase = -40;
     public const int InputBufferOverflow = -59;
+    public const int FloatDivisionByZero = -42;
+    public const int FloatOutOfRange = -43;
+    public const int FloatStackOverflow = -44;
+    public const int FloatStackUnderflow = -45;
+    public const int FloatInvalidArgument = -46;
+
+    /// <summary>A .NET exception escaped from a .NET call. EXCEPTION@ returns the exception object.</summary>
+    public const int DotNetException = -512;
+
+    /// <summary>A cell that should hold a .NET object reference holds something else.</summary>
+    public const int NotAnObject = -513;
+
+    /// <summary>A .NET type or member could not be found, or no overload fits the arguments.</summary>
+    public const int InteropBinding = -514;
 
     /// <summary>Returns the standard message for a THROW code, or null.</summary>
     public static string? Message(long code) => code switch
@@ -64,6 +78,14 @@ public static class ForthError
         -39 => "Unexpected end of file",
         -40 => "Invalid BASE for floating point conversion",
         -59 => "Input line too long",
+        -42 => "Floating-point division by zero",
+        -43 => "Floating-point result out of range",
+        -44 => "Floating-point stack overflow",
+        -45 => "Floating-point stack underflow",
+        -46 => "Floating-point invalid argument",
+        -512 => ".NET exception",
+        -513 => "Not a .NET object",
+        -514 => ".NET binding error",
         _ => null,
     };
 }
@@ -78,6 +100,13 @@ public class ForthException : Exception
 
     public ForthException(long code, string? detail = null)
         : base(BuildMessage(code, detail))
+    {
+        Code = code;
+        Detail = detail;
+    }
+
+    public ForthException(long code, string? detail, Exception? inner)
+        : base(BuildMessage(code, detail), inner)
     {
         Code = code;
         Detail = detail;
@@ -98,7 +127,8 @@ public class ForthException : Exception
         OverflowException => ForthError.ResultOutOfRange,
         IndexOutOfRangeException or ArgumentOutOfRangeException => ForthError.InvalidAddress,
         InsufficientExecutionStackException => ForthError.ReturnStackOverflow,
-        _ => ForthError.UnsupportedOperation,
+        NotSupportedException => ForthError.UnsupportedOperation,
+        _ => ForthError.DotNetException,
     };
 }
 

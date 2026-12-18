@@ -68,6 +68,33 @@ internal sealed class Compiler
 
     public void EmitLiteral(long value) => Add(new LitOp(value));
 
+    public void EmitFloatLiteral(double value) => Add(new FLitOp(value));
+
+    /// <summary>
+    /// Compiles a .NET call. A static member with one fitting overload is called directly;
+    /// anything else goes through a call site that picks the overload at run time.
+    /// </summary>
+    public void EmitInterop(Forth.Runtime.Interop.InteropSite site)
+    {
+        var field = site.StaticField();
+        if (field != null)
+        {
+            if (site.Kind == Forth.Runtime.Interop.SiteKind.Set && (field.IsLiteral || field.IsInitOnly))
+                throw new ForthException(ForthError.InteropBinding, $"{site.Text}: {field.Name} is read-only");
+            Add(new DirectInteropOp(site, null, field));
+            return;
+        }
+        var target = site.UniqueTarget();
+        if (target != null && Interop.DirectCall.CanEmit(target))
+        {
+            Add(new DirectInteropOp(site, target, null));
+            return;
+        }
+        int id = _engine.VM.Sites.Count;
+        _engine.VM.Sites.Add(site);
+        Add(new InteropOp(id));
+    }
+
     /// <summary>Records a call to a static helper <c>void M(ForthVM)</c>.</summary>
     public void EmitCall(MethodInfo method)
     {

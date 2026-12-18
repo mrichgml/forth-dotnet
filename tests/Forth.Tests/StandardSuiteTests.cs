@@ -30,6 +30,37 @@ public class StandardSuiteTests
     [InlineData("core.fr", "coreplustest.fth", "utilities.fth", "errorreport.fth", "coreexttest.fth", "doubletest.fth", "exceptiontest.fth", "searchordertest.fth", "stringtest.fth")]
     public void Suite_reports_no_errors_without_optimisation(params string[] files) => RunSuite(optimize: false, files);
 
+    /// <summary>The floating-point tests in the suite's fp folder, including paranoia.</summary>
+    [Theory]
+    [InlineData("ak-fp-test.fth")]
+    [InlineData("fatan2-test.fs")]
+    [InlineData("ieee-arith-test.fs")]
+    [InlineData("ieee-fprox-test.fs")]
+    [InlineData("fpzero-test.4th")]
+    [InlineData("fpio-test.4th")]
+    [InlineData("to-float-test.4th")]
+    [InlineData("paranoia.4th")]
+    public void Floating_point_suite_reports_no_errors(string file)
+    {
+        string? dir = SuiteDir();
+        if (dir == null) return;
+        string fp = Path.Combine(dir, "fp");
+        var f = new ForthTestHost();
+        var thread = new Thread(() =>
+        {
+            f.Engine.IncludeFile(Path.Combine(fp, "ttester.fs"));
+            f.Engine.IncludeFile(Path.Combine(fp, file));
+        }, 64 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.DoesNotContain("INCORRECT RESULT", f.Output);
+        Assert.DoesNotContain("WRONG NUMBER", f.Output);
+        foreach (var line in f.Output.Split('\n').Where(l => l.Contains("#ERRORS:")))
+            Assert.Contains("#ERRORS: 0", line);
+        if (file == "paranoia.4th") Assert.Contains("No failures, defects nor flaws have been discovered", f.Output);
+    }
+
     private static void RunSuite(bool optimize, string[] files)
     {
         string? dir = SuiteDir();

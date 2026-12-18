@@ -40,8 +40,8 @@ Without `--exe` or `--native` you get a library: a `.dll` that C# code can load.
    code runs at build time**: `VARIABLE`, `CREATE ... ,`, `VALUE` and `IS` set
    things up now, and whatever memory looks like afterwards is saved in the
    program. Put the code that should run when the program starts in `MAIN`.
-2. Each colon definition becomes a public static method on a class named after the
-   program, for example `app.ForthProgram.square(ForthVM vm)` for `app.dll`. Calls between
+2. Each colon definition becomes an internal static method on a class named after the
+   program, for example `app.ForthProgram` for `app.dll`. Calls between
    words are direct IL calls, and simple stack words are turned into locals by the
    optimiser.
 3. The class also gets `Init(ForthVM)`, which restores memory and the execution
@@ -54,15 +54,20 @@ Without `--exe` or `--native` you get a library: a `.dll` that C# code can load.
 
 ## Using a compiled library from C#
 
-```csharp
-var vm = app.ForthProgram.CreateVM();
-vm.Push(12);
-app.ForthProgram.square(vm);
-Console.WriteLine(vm.Pop());   // 144
+Mark the words C# should see with `EXPORT` and a signature:
+
+```forth
+: square ( n -- n*n ) dup * ;
+EXPORT square ( long -- long )
 ```
 
-Reference both the built `.dll` and `Forth.Runtime.dll`. Milestone 3 adds
-`EXPORT`, which gives words typed C# signatures.
+```csharp
+Console.WriteLine(app.ForthProgram.Square(12));   // 144
+```
+
+Reference both the built `.dll` and `Forth.Runtime.dll`. See
+[interop.md](interop.md#calling-forth-from-c) for the types you can use.
+`CreateVM()` gives you a fresh VM if you want to drive the stacks yourself.
 
 ## What a compiled program cannot do
 
@@ -75,7 +80,9 @@ or the compiler. So at run time it cannot:
 - look words up by name: `FIND`, `'` used inside a running word, `WORDS`.
 
 Calling one of these throws exception -21 ("unsupported operation"), which `CATCH`
-can handle. Everything else, including `CATCH`/`THROW`, deferred words, `VALUE`s,
+can handle. .NET objects created by top-level code at build time are not saved
+either; create them in `MAIN`. See [interop.md](interop.md#compiled-programs-and-native-executables)
+for how .NET calls work in native executables. Everything else, including `CATCH`/`THROW`, deferred words, `VALUE`s,
 strings and pictured numeric output, works the same as in the REPL. The tests in
 `tests/Forth.Tests/BuildTests.cs` check that a compiled program prints exactly
 what the interpreter prints.
@@ -90,7 +97,7 @@ what the interpreter prints.
 
 Native AOT cannot cross-compile between operating systems, so build Windows
 executables on Windows, and so on. A small program produces an executable of
-about 2.5 MB that starts in a few milliseconds.
+about 2.5 MB that starts in a few milliseconds; using .NET types adds their code.
 
 ## Notes
 

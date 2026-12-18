@@ -42,6 +42,15 @@ internal sealed record RecurseOp : Op;
 /// <summary>DOES&gt;: give the latest word the code in slot DoesId, then return.</summary>
 internal sealed record SetDoesOp(int DoesId) : Op;
 
+/// <summary>Push a floating-point constant.</summary>
+internal sealed record FLitOp(double Value) : Op;
+
+/// <summary>Run interop site <c>vm.Sites[SiteId]</c> (overloads chosen at run time).</summary>
+internal sealed record InteropOp(int SiteId) : Op;
+
+/// <summary>Call a .NET method or constructor, or read or write a static field, bound at compile time.</summary>
+internal sealed record DirectInteropOp(Forth.Runtime.Interop.InteropSite Site, MethodBase? Target, FieldInfo? Field) : Op;
+
 /// <summary>One method's worth of ops: a colon definition's main body or one DOES&gt; part.</summary>
 internal sealed class Part
 {

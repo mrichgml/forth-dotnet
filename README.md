@@ -3,18 +3,22 @@
 A Forth development environment for .NET: an interactive REPL, a file runner, and
 an engine that compiles every Forth definition straight to .NET IL, and
 `forth build`, which saves programs as .NET assemblies or native executables.
-Later milestones add .NET interop and a cross-platform IDE with a live stack
-viewer.
+Forth code can call any .NET library directly. A later milestone adds a
+cross-platform IDE with a live stack viewer.
 
-**Status: milestone 2 (compiler to IL).** The engine passes the Forth 2012
+**Status: milestone 3 (.NET interop).** The engine passes the Forth 2012
 standard test suite for the Core, Core Extension, Double-Number, Exception,
-Search-Order and String word sets with zero errors.
+Floating-Point, Search-Order and String word sets with zero errors.
 
 ```forth
 : square ( n -- n*n ) dup * ;
 7 square .            \ 49
 : fact ( n -- n! ) dup 1 > if dup 1- recurse * then ;
 20 fact .             \ 2432902008176640000
+
+USING System
+$" hello" .ToUpper obj.            \ HELLO
+2e Math.Sqrt/1 f.                  \ 1.4142135623731
 ```
 
 ## Quick start
@@ -28,7 +32,8 @@ dotnet run --project src/Forth.Cli -- examples/hello.fs  # run a file
 
 See [docs/getting-started.md](docs/getting-started.md) for installing the
 `forth` command and a first session, and [docs/compiling.md](docs/compiling.md)
-for building programs:
+for building programs, and [docs/interop.md](docs/interop.md) for using .NET
+libraries:
 
 ```sh
 forth build app.fs --exe      # app.dll: run with "dotnet app.dll"
@@ -39,7 +44,7 @@ forth build app.fs --native   # a native executable (Native AOT)
 
 | Project | Role |
 | --- | --- |
-| `Forth.Runtime` | The VM: 64-bit cells, data and return stacks, byte-addressed memory, and the primitive words. The only part a compiled program will need. |
+| `Forth.Runtime` | The VM: 64-bit cells, data, return and float stacks, byte-addressed memory, .NET object handles and call sites, and the primitive words. The only part a compiled program needs. |
 | `Forth.Engine` | Dictionary, outer interpreter, and the code generator. Each colon definition is recorded as a small IR, then emitted as IL into a `DynamicMethod` (REPL) or a saved assembly (`forth build`). |
 | `Forth.Cli` | The `forth` command: REPL, file runner and `forth build`. |
 | `Forth.Tests` | xUnit tests, plus the Forth 2012 standard test suite. |
@@ -73,13 +78,13 @@ git clone https://github.com/gerryjackson/forth2012-test-suite /tmp/forth2012-te
 FORTH2012_SUITE=/tmp/forth2012-test-suite/src dotnet test
 ```
 
-CI does this on Windows, macOS and Linux.
+CI does this on Windows and Linux.
 
 ## Roadmap
 
 1. Engine and REPL (done)
-2. **Compiler to IL**: stack-effect optimisation, `forth build` to `.dll`, `.exe` and native executables (this release)
-3. .NET interop: `REFERENCE`, `USING`, calling .NET members, `EXPORT` to C#
+2. Compiler to IL: stack-effect optimisation, `forth build` to `.dll`, `.exe` and native executables (done)
+3. **.NET interop**: `REFERENCE`, `USING`, calling .NET members, `EXPORT` to C#, floating point (this release)
 4. IDE: Avalonia editor, syntax highlighting, stack viewer, debugger
 5. Polish and 1.0 release: VS Code support, tutorial, installers
 

@@ -43,6 +43,8 @@ public static class RuntimeSupport
 
     public static Action<ForthVM> Value(long body) => vm => vm.Push(vm.FetchCell(body));
 
+    public static Action<ForthVM> FValue(long body) => vm => Primitives.FloatWords.FetchFloatAt(vm, body);
+
     public static Action<ForthVM> TwoValue(long body) => vm =>
     {
         vm.Push(vm.FetchCell(body + ForthVM.CellSize));

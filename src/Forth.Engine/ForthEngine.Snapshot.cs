@@ -17,6 +17,52 @@ public sealed partial class ForthEngine
     /// </summary>
     public Compilation.BuildResult Build(Compilation.BuildOptions options) => Compilation.AssemblyWriter.Write(this, options);
 
+    /// <summary>
+    /// The .NET types compiled code reaches by reflection: the types named by call sites
+    /// that choose overloads at run time, and the types that .NET calls return. A Native
+    /// AOT build keeps their metadata, so run-time binding still finds their members.
+    /// </summary>
+    public IReadOnlyCollection<Type> InteropTypes()
+    {
+        var types = new HashSet<Type>();
+        void Add(Type? t)
+        {
+            if (t == null || t == typeof(void) || t.IsGenericParameter) return;
+            if (t.IsArray || t.IsByRef || t.IsPointer) { Add(t.GetElementType()); return; }
+            if (!types.Add(t)) return;
+            if (t.IsGenericType) foreach (var a in t.GetGenericArguments()) Add(a);
+        }
+        foreach (var site in VM.Sites)
+        {
+            Add(site.Type);
+            foreach (var t in site.Signature ?? []) Add(t);
+            foreach (var t in site.GenericArgs ?? []) Add(t);
+            if (site.Type != null)
+            {
+                foreach (var m in site.Type.GetMember(site.Member, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.IgnoreCase))
+                {
+                    if (m is System.Reflection.MethodInfo mi) Add(mi.ReturnType);
+                    else if (m is System.Reflection.PropertyInfo pi) Add(pi.PropertyType);
+                    else if (m is System.Reflection.FieldInfo fi) Add(fi.FieldType);
+                }
+            }
+        }
+        foreach (var def in Definitions)
+        {
+            foreach (var part in def.Parts)
+            {
+                foreach (var op in part.Ops)
+                {
+                    if (op is not Compilation.DirectInteropOp d) continue;
+                    if (d.Target is System.Reflection.MethodInfo mi) Add(mi.ReturnType);
+                    else if (d.Target is System.Reflection.ConstructorInfo ci) Add(ci.DeclaringType);
+                    else if (d.Field != null) Add(d.Field.FieldType);
+                }
+            }
+        }
+        return types;
+    }
+
     /// <summary>Dictionary state captured by MARKER.</summary>
     internal sealed record Snapshot(
         long Here,

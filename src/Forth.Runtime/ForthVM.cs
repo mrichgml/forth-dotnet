@@ -69,6 +69,19 @@ public sealed class ForthVM
     /// <summary>The compiler/interpreter hosting this VM, if any (null in compiled programs).</summary>
     public IForthHost? Host;
 
+    /// <summary>The floating-point stack. <see cref="Fp"/> is the number of items on it.</summary>
+    public double[] FS;
+    public int Fp;
+
+    /// <summary>.NET objects referred to by handles in cells.</summary>
+    public readonly Interop.ObjectTable Objects;
+
+    /// <summary>Bound .NET call sites used by compiled code, by index.</summary>
+    public readonly List<Interop.InteropSite> Sites = new();
+
+    /// <summary>The .NET exception behind the most recent THROW code -512 (EXCEPTION@).</summary>
+    public Exception? LastException;
+
     public ForthVM(int memorySize = 4 * 1024 * 1024, int stackCells = 4096, TextWriter? output = null, TextReader? input = null)
     {
         if (memorySize < DictStart + 65536) throw new ArgumentOutOfRangeException(nameof(memorySize));
@@ -76,6 +89,8 @@ public sealed class ForthVM
         StringSpace = memorySize;
         DS = new long[stackCells];
         RS = new long[stackCells];
+        FS = new double[256];
+        Objects = new Interop.ObjectTable(this);
         Out = output ?? Console.Out;
         In = input ?? Console.In;
         Base = 10;
@@ -109,6 +124,36 @@ public sealed class ForthVM
         if (depthFromTop < 0 || depthFromTop >= Sp) throw new ForthException(ForthError.StackUnderflow);
         return DS[Sp - 1 - depthFromTop];
     }
+
+    // ---------------- Floating-point stack ----------------
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void FPush(double v)
+    {
+        if (Fp >= FS.Length) throw new ForthException(ForthError.FloatStackOverflow);
+        FS[Fp++] = v;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public double FPop()
+    {
+        if (Fp == 0) throw new ForthException(ForthError.FloatStackUnderflow);
+        return FS[--Fp];
+    }
+
+    public double FPeek(int depthFromTop = 0)
+    {
+        if (depthFromTop < 0 || depthFromTop >= Fp) throw new ForthException(ForthError.FloatStackUnderflow);
+        return FS[Fp - 1 - depthFromTop];
+    }
+
+    // ---------------- Objects ----------------
+
+    /// <summary>Pushes a .NET object as a handle (null pushes 0).</summary>
+    public void PushObject(object? o) => Push(Objects.Add(o));
+
+    /// <summary>Pops a handle and returns its object (0 gives null).</summary>
+    public object? PopObject() => Objects.Get(Pop());
 
     public void PushFlag(bool b) => Push(b ? -1L : 0L);
 
@@ -286,5 +331,6 @@ public sealed class ForthVM
     {
         Sp = 0;
         Rp = 0;
+        Fp = 0;
     }
 }

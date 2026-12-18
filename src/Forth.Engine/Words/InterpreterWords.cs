@@ -243,6 +243,10 @@ internal static class InterpreterWords
             case "RETURN-STACK-CELLS": vm.Push(vm.RS.Length); break;
             case "STACK-CELLS": vm.Push(vm.DS.Length); break;
             case "WORDLISTS": vm.Push(64); break;
+            case "FLOATING": vm.Push(-1); break;
+            case "FLOATING-EXT": vm.Push(-1); break;
+            case "FLOATING-STACK": vm.Push(vm.FS.Length); break;
+            case "MAX-FLOAT": vm.FPush(double.MaxValue); break;
             default: vm.Push(0); return;
         }
         vm.Push(-1);
