@@ -13,6 +13,8 @@
 #endif
 
 [Setup]
+; Never change AppId: installing a new version with the same AppId upgrades the existing
+; installation in place (same folder, same choices), so nobody has to uninstall first.
 AppId={{6F1C2E4B-8A7D-4C1E-9E52-FD0A6B3C2D71}
 AppName=Forth for .NET
 AppVersion={#AppVersion}
@@ -32,6 +34,13 @@ PrivilegesRequiredOverridesAllowed=dialog
 ChangesEnvironment=yes
 UninstallDisplayIcon={app}\forth-ide.exe
 WizardStyle=modern
+VersionInfoVersion={#AppVersion}
+; Upgrades: reuse the folder and options chosen last time, and offer to close a running IDE.
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+UsePreviousPrivileges=yes
+CloseApplications=yes
+RestartApplications=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut for the IDE"; Flags: unchecked
@@ -56,6 +65,30 @@ Filename: "{app}\forth-ide.exe"; Description: "Start the Forth IDE"; Flags: nowa
 Root: HKA; Subkey: "{code:EnvKey}"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}'))
 
 [Code]
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1C2E4B-8A7D-4C1E-9E52-FD0A6B3C2D71}_is1';
+
+function InstalledVersion(var Version: String): Boolean;
+begin
+  Result := RegQueryStringValue(HKLM, UninstallKey, 'DisplayVersion', Version) or
+            RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Version);
+end;
+
+{ Warn before replacing a newer version with an older one. Upgrades and reinstalls just go ahead. }
+function InitializeSetup(): Boolean;
+var
+  Installed: String;
+  InstalledPacked, ThisPacked: Int64;
+begin
+  Result := True;
+  if InstalledVersion(Installed) and StrToVersion(Installed, InstalledPacked) and
+     StrToVersion('{#AppVersion}', ThisPacked) and (ComparePackedVersion(ThisPacked, InstalledPacked) < 0) then
+  begin
+    Result := SuppressibleMsgBox('Forth for .NET ' + Installed + ' is installed, which is newer than this version ({#AppVersion}).' + #13#10 +
+      'Do you want to replace it with the older version?', mbConfirmation, MB_YESNO, IDYES) = IDYES;
+  end;
+end;
+
 function EnvKey(Param: String): String;
 begin
   if IsAdminInstallMode then
