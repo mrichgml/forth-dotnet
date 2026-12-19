@@ -69,4 +69,20 @@ public class Screenshots
         w.Close();
         Directory.Delete(work, true);
     }
+
+    [AvaloniaFact]
+    public void Render_settings_screenshot()
+    {
+        string? dir = Environment.GetEnvironmentVariable("FORTH_IDE_SCREENSHOTS");
+        var win = new SettingsWindow(new IdeSettings { BuildFolder = OperatingSystem.IsWindows() ? @"C:\Forth\builds" : "/home/me/forth/builds" });
+        win.Show();
+        var frame = win.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (dir != null)
+        {
+            Directory.CreateDirectory(dir);
+            frame!.Save(Path.Combine(dir, "ide-settings.png"));
+        }
+        win.Close();
+    }
 }

@@ -121,6 +121,62 @@ public class BuildMenuTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Builds_go_to_the_folder_chosen_in_settings()
+    {
+        var w = OpenSource("square.fs", ": main 7 dup * . ;\n");
+        string chosen = Path.Combine(_dir, "my builds");
+        w.Settings.BuildFolder = chosen;
+        Assert.True(await Wait(w.BuildAsync(native: false)), w.BuildOutput.Text);
+        Assert.Equal(Path.Combine(chosen, "square", "il", "square.dll"), w.LastBuild!.Path);
+        Assert.True(File.Exists(w.LastBuild.Path));
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_read_only_folder_falls_back_to_documents()
+    {
+        if (OperatingSystem.IsWindows()) return; // chmod-style read-only folders are a Unix test
+        string ro = Path.Combine(_dir, "readonly");
+        Directory.CreateDirectory(ro);
+        File.SetUnixFileMode(ro, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            string dir = MainWindow.OutputFolder(Path.Combine(ro, "prog.fs"), "il");
+            if (Environment.UserName == "root") return; // root can write anywhere
+            Assert.Contains("Forth builds", dir);
+            Assert.EndsWith(Path.Combine("prog", "il"), dir);
+        }
+        finally
+        {
+            File.SetUnixFileMode(ro, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Settings_are_saved_and_loaded()
+    {
+        var s = new IdeSettings { BuildFolder = Path.Combine(_dir, "b"), ProjectsFolder = Path.Combine(_dir, "p") };
+        s.Save();
+        var loaded = IdeSettings.Load();
+        Assert.Equal(s.BuildFolder, loaded.BuildFolder);
+        Assert.Equal(s.ProjectsFolder, loaded.ProjectsFolder);
+        Assert.Equal(s.ProjectsFolder, loaded.EffectiveProjectsFolder);
+        new IdeSettings().Save();
+        Assert.Equal(IdeSettings.DefaultProjectsFolder, IdeSettings.Load().EffectiveProjectsFolder);
+    }
+
+    [AvaloniaFact]
+    public void Settings_window_shows_and_edits_the_folders()
+    {
+        var settings = new IdeSettings { BuildFolder = "C:\\builds" };
+        var win = new SettingsWindow(settings);
+        win.Show();
+        Assert.Equal("C:\\builds", win.BuildFolderBox.Text);
+        Assert.Equal("", win.ProjectsFolderBox.Text);
+        win.Close();
+    }
+
+    [AvaloniaFact]
     public void First_error_location_is_read_from_build_output()
     {
         Assert.Equal("/src/app.fs:12", MainWindow.FirstErrorLocation("Compiling\n/src/app.fs:12: error -13: Undefined word: X\n"));
