@@ -222,14 +222,14 @@ public sealed class MainWindow : Window
                     Header = "_Build",
                     Items =
                     {
-                        Item("Build _IL assembly", () => _ = BuildAsync(native: false), "Ctrl+Shift+B"),
-                        Item("Build _native executable", () => _ = BuildAsync(native: true), "Ctrl+Alt+B"),
-                        Item("_Run last build", () => _ = RunLastBuildAsync(), "Ctrl+F5"),
+                        Item("Build _IL assembly", () => Fire(() => BuildAsync(native: false)), "Ctrl+Shift+B"),
+                        Item("Build _native executable", () => Fire(() => BuildAsync(native: true)), "Ctrl+Alt+B"),
+                        Item("_Run last build", () => Fire(() => RunLastBuildAsync()), "Ctrl+F5"),
                         new Separator(),
-                        Item("_Compare speed: interpreted, IL and native", () => _ = CompareAsync()),
+                        Item("_Compare speed: interpreted, IL and native", () => Fire(() => CompareAsync())),
                         new Separator(),
                         Item("C_ancel build", CancelBuild),
-                        Item("_Open build folder", () => _ = OpenBuildFolderAsync()),
+                        Item("_Open build folder", () => Fire(() => OpenBuildFolderAsync())),
                     },
                 },
                 new MenuItem
@@ -268,10 +268,10 @@ public sealed class MainWindow : Window
                 B("Step out", "Run until this word returns (Shift+F11)", () => Step(d => d.StepOut()), true),
                 B("● Breakpoint", "Toggle a breakpoint on this line (F9)", ToggleBreakpointAtCaret),
                 new Border { Width = 12 },
-                B("Build IL", "Compile the file to a .NET assembly in build/il (Ctrl+Shift+B)", () => _ = BuildAsync(native: false)),
-                B("Build native", "Compile the file to a native executable in build/native (Ctrl+Alt+B)", () => _ = BuildAsync(native: true)),
-                B("Run build", "Run the program the last build made (Ctrl+F5)", () => _ = RunLastBuildAsync()),
-                B("Compare speed", "Run MAIN interpreted, as IL and as native code, and compare the timings", () => _ = CompareAsync()),
+                B("Build IL", "Compile the file to a .NET assembly in build/il (Ctrl+Shift+B)", () => Fire(() => BuildAsync(native: false))),
+                B("Build native", "Compile the file to a native executable in build/native (Ctrl+Alt+B)", () => Fire(() => BuildAsync(native: true))),
+                B("Run build", "Run the program the last build made (Ctrl+F5)", () => Fire(() => RunLastBuildAsync())),
+                B("Compare speed", "Run MAIN interpreted, as IL and as native code, and compare the timings", () => Fire(() => CompareAsync())),
             },
         };
     }
@@ -295,9 +295,9 @@ public sealed class MainWindow : Window
         Bind("Ctrl+W", CloseTab);
         Bind("F1", ShowHelpAtCaret);
         Bind("F12", GoToDefinitionAtCaret);
-        Bind("Ctrl+Shift+B", () => _ = BuildAsync(native: false));
-        Bind("Ctrl+Alt+B", () => _ = BuildAsync(native: true));
-        Bind("Ctrl+F5", () => _ = RunLastBuildAsync());
+        Bind("Ctrl+Shift+B", () => Fire(() => BuildAsync(native: false)));
+        Bind("Ctrl+Alt+B", () => Fire(() => BuildAsync(native: true)));
+        Bind("Ctrl+F5", () => Fire(() => RunLastBuildAsync()));
     }
 
     // =====================================================================
@@ -510,12 +510,71 @@ public sealed class MainWindow : Window
     public static string BuildFolder(string sourcePath) =>
         Path.Combine(Path.GetDirectoryName(sourcePath) ?? ".", "build");
 
+    /// <summary>
+    /// Where a build of <paramref name="sourcePath"/> goes: build/il or build/native beside it,
+    /// or, when that folder cannot be written (a file in Program Files, say), the same
+    /// folders under Documents/Forth builds/&lt;name&gt;.
+    /// </summary>
+    public static string OutputFolder(string sourcePath, string kind)
+    {
+        string dir = Path.Combine(BuildFolder(sourcePath), kind);
+        if (CanWrite(dir)) return dir;
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (string.IsNullOrEmpty(docs)) docs = Path.GetTempPath();
+        dir = Path.Combine(docs, "Forth builds", Path.GetFileNameWithoutExtension(sourcePath), kind);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static bool CanWrite(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            string probe = Path.Combine(dir, ".write-test");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Starts a Build menu command from a button or key. Anything that goes wrong is shown
+    /// in the Build tab and the status bar, never silently dropped.
+    /// </summary>
+    private async void Fire(Func<Task> command)
+    {
+        try
+        {
+            await command();
+        }
+        catch (Exception ex)
+        {
+            Tell($"Something went wrong: {ex.Message}");
+            _buildOutput.AppendLine(ex.ToString());
+            UpdateState();
+        }
+    }
+
+    /// <summary>Shows a message in the status bar and in the Build tab (and switches to it).</summary>
+    private void Tell(string message)
+    {
+        _status.Text = message;
+        _buildOutput.AppendLine(message);
+        _bottomTabs.SelectedItem = _buildTab;
+    }
+
     /// <summary>Saves the current tab (asking for a name if it has none) and returns its path.</summary>
     private async Task<string?> SavedSourceAsync()
     {
         if (CurrentTab is not { } tab) return null;
         if (tab.Path == null) await SaveAsync(true);
         else if (tab.IsDirty) tab.Save(tab.Path);
+        if (tab.Path == null) Tell("Save the file first: a build compiles the saved file.");
         return tab.Path;
     }
 
@@ -526,7 +585,7 @@ public sealed class MainWindow : Window
     {
         if (_builder.IsRunning)
         {
-            _status.Text = "A build is already running. Cancel it from the Build menu, or wait for it to finish.";
+            Tell("A build is already running. Cancel it from the Build menu, or wait for it to finish.");
             return false;
         }
         _buildOutput.Clear();
@@ -543,17 +602,21 @@ public sealed class MainWindow : Window
     /// </summary>
     public async Task<bool> BuildAsync(bool native)
     {
-        if (_builder.IsRunning || await SavedSourceAsync() is not { } source) return false;
+        if (_builder.IsRunning)
+        {
+            StartBuild("");
+            return false;
+        }
+        if (await SavedSourceAsync() is not { } source) return false;
         var tab = CurrentTab!;
         bool hasMain = DefinesMain(tab);
         if (native && !hasMain)
         {
-            _status.Text = "A native executable starts by running MAIN. Define a word called MAIN first.";
+            Tell("A native executable starts by running MAIN. Define a word called MAIN first.");
             return false;
         }
         string name = Path.GetFileNameWithoutExtension(source);
-        string outDir = Path.Combine(BuildFolder(source), native ? "native" : "il");
-        Directory.CreateDirectory(outDir);
+        string outDir = OutputFolder(source, native ? "native" : "il");
         var args = new List<string> { "build", source };
         string output;
         if (native)
@@ -571,6 +634,7 @@ public sealed class MainWindow : Window
         string kind = native ? "native executable" : hasMain ? "IL program" : "IL library";
         if (!StartBuild($"Building {name} as a {kind}")) return false;
         _buildOutput.AppendLine($"— building {Path.GetFileName(source)} as a {kind} —");
+        _buildOutput.AppendLine($"Output: {output}");
         if (native) _buildOutput.AppendLine("Native AOT compilation takes a minute or so, and needs the .NET SDK and a C linker.");
         var sw = System.Diagnostics.Stopwatch.StartNew();
         int code = await _builder.RunForthAsync(args, Path.GetDirectoryName(source)!);
@@ -609,12 +673,12 @@ public sealed class MainWindow : Window
     {
         if (_lastBuild is not { } b || !File.Exists(b.Path))
         {
-            _status.Text = "Nothing to run yet. Build the file first (Build IL or Build native).";
+            Tell("Nothing to run yet. Build the file first (Build IL or Build native).");
             return -1;
         }
         if (!b.Runnable)
         {
-            _status.Text = "The last build made a library (the file has no MAIN), so there is nothing to run.";
+            Tell("The last build made a library (the file has no MAIN), so there is nothing to run.");
             return -1;
         }
         if (!StartBuild($"Running {Path.GetFileName(b.Path)}")) return -1;
@@ -633,10 +697,15 @@ public sealed class MainWindow : Window
     /// <summary>Runs <c>forth compare</c> on the current file: MAIN interpreted, as IL and as native code.</summary>
     public async Task<int> CompareAsync(bool includeNative = true)
     {
-        if (_builder.IsRunning || await SavedSourceAsync() is not { } source) return -1;
+        if (_builder.IsRunning)
+        {
+            StartBuild("");
+            return -1;
+        }
+        if (await SavedSourceAsync() is not { } source) return -1;
         if (!DefinesMain(CurrentTab!))
         {
-            _status.Text = "Compare speed runs MAIN. Define a word called MAIN first (see examples/benchmark.fs).";
+            Tell("Compare speed runs MAIN. Define a word called MAIN first (see examples/benchmark.fs).");
             return -1;
         }
         if (!StartBuild($"Comparing {Path.GetFileName(source)}")) return -1;
@@ -645,7 +714,7 @@ public sealed class MainWindow : Window
         var args = new List<string> { "compare", source };
         if (!includeNative) args.Add("--no-native");
         int code = await _builder.RunForthAsync(args, Path.GetDirectoryName(source)!);
-        _status.Text = code == 0 ? "Comparison finished: the table is at the end of the Build tab." : "The comparison failed. See the Build tab.";
+        Tell(code == 0 ? "Comparison finished: the table is at the end of the Build tab." : "The comparison failed. See the Build tab.");
         UpdateState();
         return code;
     }
@@ -663,7 +732,7 @@ public sealed class MainWindow : Window
             : CurrentTab?.Path is { } p ? BuildFolder(p) : null;
         if (dir == null || !Directory.Exists(dir))
         {
-            _status.Text = "There is no build folder yet. Build the file first.";
+            Tell("There is no build folder yet. Build the file first.");
             return;
         }
         await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(dir));
