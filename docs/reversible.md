@@ -15,9 +15,16 @@ If `fast-path` finishes normally, its results stand and `safe-path` is skipped.
 If it throws (any `THROW`, an error such as division by zero, or a .NET
 exception), everything it changed is put back and `safe-path` runs instead.
 
-This is the idea behind backtracking in Prolog and software transactional memory.
-It is not full reversible computing, where every operation has an exact inverse.
-Instead, Forth for .NET takes a checkpoint and keeps a log of changes.
+This was inspired by **RVM-Forth**, Bill Stoddart's reversible virtual machine
+Forth (*RVM-Forth, a Reversible Virtual Machine: User and Technical Manuals*),
+which records how to undo each change on a history stack and runs programs in
+reverse to backtrack. Like RVM-Forth, Forth for .NET keeps a log of changes and
+replays it backwards; unlike it, every store is logged automatically (RVM-Forth
+has separate reversible words such as `!_`), and the stacks are copied whole.
+
+`ATTEMPT` is a one-shot "try this, otherwise that". For RVM-style search with
+guards and several alternatives, see [choice.md](choice.md): `<CHOICE ... [] ...
+CHOICE>` and `-->`.
 
 ## What is rolled back
 

@@ -56,8 +56,12 @@ lessons, from the stack to building a program.
 See [docs/getting-started.md](docs/getting-started.md) for installing the
 `forth` command and a first session, [docs/ide.md](docs/ide.md) for the IDE, [docs/vscode.md](docs/vscode.md) for VS Code and other editors, [docs/compiling.md](docs/compiling.md)
 for building programs and native libraries, [docs/embedding.md](docs/embedding.md) for running Forth inside your own .NET app, [docs/interop.md](docs/interop.md) for using .NET
-libraries, and [docs/reversible.md](docs/reversible.md) for `ATTEMPT ... ORELSE ... THEN`,
-which rolls the machine back when a risky path fails:
+libraries, [docs/reversible.md](docs/reversible.md) for `ATTEMPT ... ORELSE ... THEN`,
+which rolls the machine back when a risky path fails, and [docs/choice.md](docs/choice.md)
+for search by backtracking with `<CHOICE ... [] ... CHOICE>` and the guard `-->`.
+Both were inspired by Bill Stoddart's reversible virtual machine Forth, RVM-Forth.
+
+Building programs:
 
 ```sh
 forth build app.fs --exe      # app.dll: run with "dotnet app.dll"

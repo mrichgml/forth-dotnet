@@ -189,6 +189,11 @@ public static partial class StackEffects
                     if (!Exit(depth)) return null;
                     d = null;
                     break;
+                case ChoiceOp c:
+                    // Every alternative starts with the same stack.
+                    foreach (int alt in c.Info.Alternatives)
+                        if (!Join(alt, depth)) return null;
+                    break;
                 default:
                     return null; // .NET calls, ATTEMPT, ...
             }

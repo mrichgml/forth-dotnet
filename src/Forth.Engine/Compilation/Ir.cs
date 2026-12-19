@@ -60,6 +60,23 @@ internal sealed record OrElseOp(int Id) : Op;
 /// <summary>THEN closing ATTEMPT ... ORELSE: end of the safe path.</summary>
 internal sealed record AttemptEndOp(int Id) : Op;
 
+/// <summary>
+/// A choice point (&lt;CHOICE A [] B ... CHOICE&gt;, after RVM-Forth). Everything from here
+/// to the end of the definition runs with a checkpoint; if a guard fails, the VM is
+/// rolled back and the next alternative runs. The compiler fills in the alternatives.
+/// </summary>
+internal sealed record ChoiceOp(ChoiceInfo Info) : Op;
+
+/// <summary>The alternatives of one choice point: the label at the start of each, and the end.</summary>
+internal sealed class ChoiceInfo(int id)
+{
+    public int Id { get; } = id;
+
+    public List<int> Alternatives { get; } = new();
+
+    public int End { get; set; }
+}
+
 /// <summary>Debug hook before a token: calls the attached debugger with location <paramref name="Id"/>.</summary>
 internal sealed record DebugStepOp(int Id) : Op;
 
