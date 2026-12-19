@@ -27,6 +27,7 @@ public sealed class MainWindow : Window
     private readonly TabControl _bottomTabs = new();
     private TabItem _buildTab = null!;
     private BuiltProgram? _lastBuild;
+    private readonly IdeSettings _settings = IdeSettings.Load();
     private readonly TextBlock _status = new() { Margin = new Thickness(8, 3), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _state = new() { Margin = new Thickness(8, 3), FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly List<Control> _debugButtons = new();
@@ -79,6 +80,9 @@ public sealed class MainWindow : Window
     public BuildOutputView BuildOutput => _buildOutput;
 
     public BuildRunner Builder => _builder;
+
+    /// <summary>The settings (File → Settings), loaded at start-up.</summary>
+    public IdeSettings Settings => _settings;
 
     /// <summary>The program the last successful build made, if any.</summary>
     public BuiltProgram? LastBuild => _lastBuild;
@@ -194,6 +198,8 @@ public sealed class MainWindow : Window
                         Item("Save _As…", () => _ = SaveAsync(true), "Ctrl+Shift+S"),
                         Item("_Close tab", CloseTab, "Ctrl+W"),
                         new Separator(),
+                        Item("Se_ttings…", () => Fire(OpenSettingsAsync), "Ctrl+OemComma"),
+                        new Separator(),
                         Item("E_xit", Close),
                     },
                 },
@@ -295,6 +301,7 @@ public sealed class MainWindow : Window
         Bind("Ctrl+W", CloseTab);
         Bind("F1", ShowHelpAtCaret);
         Bind("F12", GoToDefinitionAtCaret);
+        Bind("Ctrl+OemComma", () => Fire(OpenSettingsAsync));
         Bind("Ctrl+Shift+B", () => Fire(() => BuildAsync(native: false)));
         Bind("Ctrl+Alt+B", () => Fire(() => BuildAsync(native: true)));
         Bind("Ctrl+F5", () => Fire(() => RunLastBuildAsync()));
@@ -511,12 +518,19 @@ public sealed class MainWindow : Window
         Path.Combine(Path.GetDirectoryName(sourcePath) ?? ".", "build");
 
     /// <summary>
-    /// Where a build of <paramref name="sourcePath"/> goes: build/il or build/native beside it,
-    /// or, when that folder cannot be written (a file in Program Files, say), the same
-    /// folders under Documents/Forth builds/&lt;name&gt;.
+    /// Where a build of <paramref name="sourcePath"/> goes. With a build folder set in
+    /// Settings: &lt;that folder&gt;/&lt;name&gt;/il or native. Otherwise build/il or build/native
+    /// beside the file, or, when that cannot be written (a file in Program Files, say), the
+    /// same folders under Documents/Forth builds/&lt;name&gt;.
     /// </summary>
-    public static string OutputFolder(string sourcePath, string kind)
+    public static string OutputFolder(string sourcePath, string kind, string? buildFolder = null)
     {
+        if (!string.IsNullOrWhiteSpace(buildFolder))
+        {
+            string chosen = Path.Combine(buildFolder, Path.GetFileNameWithoutExtension(sourcePath), kind);
+            Directory.CreateDirectory(chosen);
+            return chosen;
+        }
         string dir = Path.Combine(BuildFolder(sourcePath), kind);
         if (CanWrite(dir)) return dir;
         string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -616,7 +630,7 @@ public sealed class MainWindow : Window
             return false;
         }
         string name = Path.GetFileNameWithoutExtension(source);
-        string outDir = OutputFolder(source, native ? "native" : "il");
+        string outDir = OutputFolder(source, native ? "native" : "il", _settings.BuildFolder);
         var args = new List<string> { "build", source };
         string output;
         if (native)
@@ -729,7 +743,9 @@ public sealed class MainWindow : Window
     private async Task OpenBuildFolderAsync()
     {
         string? dir = _lastBuild != null ? Path.GetDirectoryName(_lastBuild.Path)
-            : CurrentTab?.Path is { } p ? BuildFolder(p) : null;
+            : CurrentTab?.Path is { } p
+                ? string.IsNullOrWhiteSpace(_settings.BuildFolder) ? BuildFolder(p) : Path.Combine(_settings.BuildFolder, Path.GetFileNameWithoutExtension(p))
+                : null;
         if (dir == null || !Directory.Exists(dir))
         {
             Tell("There is no build folder yet. Build the file first.");
@@ -807,10 +823,36 @@ public sealed class MainWindow : Window
         {
             Title = "Open Forth file",
             AllowMultiple = true,
+            SuggestedStartLocation = await StartFolderAsync(),
             FileTypeFilter = [ForthFiles, FilePickerFileTypes.All],
         });
         foreach (var f in files)
             if (f.TryGetLocalPath() is { } p) OpenFile(p);
+    }
+
+    /// <summary>The folder Open and Save As start in (File → Settings).</summary>
+    private async Task<IStorageFolder?> StartFolderAsync()
+    {
+        string dir = _settings.EffectiveProjectsFolder;
+        try
+        {
+            Directory.CreateDirectory(dir);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        return await StorageProvider.TryGetFolderFromPathAsync(dir);
+    }
+
+    /// <summary>File → Settings: edit the default folders, and save them for next time.</summary>
+    public async Task OpenSettingsAsync()
+    {
+        if (await new SettingsWindow(_settings).ShowDialog<bool>(this))
+        {
+            _settings.Save();
+            _status.Text = $"Settings saved to {IdeSettings.FilePath}";
+        }
     }
 
     private async Task SaveAsync(bool saveAs)
@@ -824,6 +866,7 @@ public sealed class MainWindow : Window
                 Title = "Save Forth file",
                 SuggestedFileName = Path.GetFileName(tab.SourcePath),
                 DefaultExtension = "fs",
+                SuggestedStartLocation = tab.Path != null ? await StorageProvider.TryGetFolderFromPathAsync(Path.GetDirectoryName(tab.Path)!) : await StartFolderAsync(),
                 FileTypeChoices = [ForthFiles],
             });
             path = file?.TryGetLocalPath();
