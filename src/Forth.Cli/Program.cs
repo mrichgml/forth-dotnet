@@ -138,6 +138,11 @@ public static class Program
                 engine.InterpretLine(line);
                 output.WriteLine(engine.IsCompiling ? " compiled" : " ok");
             }
+            catch (ForthException ex) when (ex.Code == ForthError.Infeasible)
+            {
+                // A guard failed and no choice was left: answer "ko", as RVM-Forth does.
+                output.WriteLine(" ko");
+            }
             catch (ForthException ex)
             {
                 ReportError(engine, ex, output);

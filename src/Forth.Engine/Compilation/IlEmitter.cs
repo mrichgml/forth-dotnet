@@ -52,6 +52,8 @@ internal sealed class IlEmitter
     private static readonly MethodInfo MBegin = typeof(Reversible).GetMethod(nameof(Reversible.Begin))!;
     private static readonly MethodInfo MCommit = typeof(Reversible).GetMethod(nameof(Reversible.Commit))!;
     private static readonly MethodInfo MRollback = typeof(Reversible).GetMethod(nameof(Reversible.Rollback))!;
+    private static readonly MethodInfo MBeginChoice = typeof(Reversible).GetMethod(nameof(Reversible.BeginChoice))!;
+    private static readonly MethodInfo MChoiceFailed = typeof(Reversible).GetMethod(nameof(Reversible.ChoiceFailed))!;
     private static readonly MethodInfo MSetDoes = typeof(EngineRuntime).GetMethod(nameof(EngineRuntime.SetDoes))!;
 
     private static readonly MethodInfo MDebugStep = typeof(DebugSupport).GetMethod(nameof(DebugSupport.Step))!;
@@ -72,6 +74,9 @@ internal sealed class IlEmitter
     private readonly Label[] _labels;
     private readonly Dictionary<int, (LocalBuilder Checkpoint, Label End)> _attemptState = new();
     private readonly Stack<int> _openAttempts = new();
+
+    /// <summary>Open choice points (keyed like attempts, by -(id+1)): their locals and labels.</summary>
+    private readonly Dictionary<int, (LocalBuilder Alt, Label Retry, int Count)> _choiceState = new();
     private Label? _retLabel;
     private bool _debug;
 
@@ -111,6 +116,7 @@ internal sealed class IlEmitter
             e.EmitOp(op);
         }
         e.Spill();
+        e.CloseChoices();
         if (e._retLabel is { } ret) il.MarkLabel(ret);
         e.EmitRet();
     }
@@ -253,6 +259,9 @@ internal sealed class IlEmitter
                 }
                 EmitRet();
                 break;
+            case ChoiceOp ch:
+                EmitChoice(ch.Info);
+                break;
             case DebugStepOp ds:
                 if (_ctx.DebugHooks)
                 {
@@ -264,6 +273,81 @@ internal sealed class IlEmitter
                 break;
             default:
                 throw new InvalidOperationException($"Unknown op {op}");
+        }
+    }
+
+    // ---------------- Choice points (RVM-style <CHOICE ... CHOICE>) ----------------
+
+    /// <summary>
+    /// <code>
+    ///   alt = 0
+    /// retry:
+    ///   cp = Reversible.BeginChoice(vm)
+    ///   try {
+    ///     switch (alt) { alternative 0 | 1 | ... }
+    ///     ...rest of the definition...          (closed by CloseChoices)
+    ///     Commit(vm, cp)
+    ///   } catch (Exception ex) {
+    ///     if (!ChoiceFailed(vm, cp, ex, alt, count)) rethrow;
+    ///     alt++; leave retry
+    ///   }
+    /// </code>
+    /// </summary>
+    private void EmitChoice(ChoiceInfo info)
+    {
+        Spill();
+        int key = -(info.Id + 1);
+        var alt = _il.DeclareLocal(typeof(int));
+        var cp = _il.DeclareLocal(typeof(Reversible.Checkpoint));
+        var retry = _il.DefineLabel();
+        _il.Emit(OpCodes.Ldc_I4_0);
+        _il.Emit(OpCodes.Stloc, alt);
+        _il.MarkLabel(retry);
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Call, MBeginChoice);
+        _il.Emit(OpCodes.Stloc, cp);
+        _attemptState[key] = (cp, _il.DefineLabel());
+        _choiceState[key] = (alt, retry, info.Alternatives.Count);
+        _il.BeginExceptionBlock();
+        _openAttempts.Push(key);
+        _il.Emit(OpCodes.Ldloc, alt);
+        _il.Emit(OpCodes.Switch, info.Alternatives.Select(l => _labels[l]).ToArray());
+        // Falls through to the first alternative, which follows.
+    }
+
+    /// <summary>At the end of the definition: the choice points' protected regions end here, innermost first.</summary>
+    private void CloseChoices()
+    {
+        while (_openAttempts.Count > 0 && _choiceState.ContainsKey(_openAttempts.Peek()))
+        {
+            int key = _openAttempts.Pop();
+            var (cp, after) = _attemptState[key];
+            var (alt, retry, count) = _choiceState[key];
+            // Success: the definition finished; the choice can no longer be revisited.
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldloc, cp);
+            _il.Emit(OpCodes.Call, MCommit);
+            _il.Emit(OpCodes.Leave, after);
+            _il.BeginCatchBlock(typeof(Exception));
+            var ex = _il.DeclareLocal(typeof(Exception));
+            var pass = _il.DefineLabel();
+            _il.Emit(OpCodes.Stloc, ex);
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldloc, cp);
+            _il.Emit(OpCodes.Ldloc, ex);
+            _il.Emit(OpCodes.Ldloc, alt);
+            _il.Emit(OpCodes.Ldc_I4, count);
+            _il.Emit(OpCodes.Call, MChoiceFailed);
+            _il.Emit(OpCodes.Brfalse, pass);
+            _il.Emit(OpCodes.Ldloc, alt);
+            _il.Emit(OpCodes.Ldc_I4_1);
+            _il.Emit(OpCodes.Add);
+            _il.Emit(OpCodes.Stloc, alt);
+            _il.Emit(OpCodes.Leave, retry);
+            _il.MarkLabel(pass);
+            _il.Emit(OpCodes.Rethrow);
+            _il.EndExceptionBlock();
+            _il.MarkLabel(after);
         }
     }
 

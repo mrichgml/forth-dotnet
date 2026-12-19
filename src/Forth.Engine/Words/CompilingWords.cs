@@ -28,6 +28,27 @@ internal static class CompilingWords
     [ForthWord("ORELSE", Immediate = true, CompileOnly = true, Effect = "( -- )", Doc = "Ends the fast path of ATTEMPT; the safe path follows, up to THEN.")]
     public static void OrElse(ForthVM vm) => C(vm).OrElse();
 
+    [ForthWord("<CHOICE", Immediate = true, CompileOnly = true, Effect = "( -- )",
+        Doc = "<CHOICE a [] b [] c CHOICE>: run a; if a guard (-->) fails later in this word, undo and run b, then c.")]
+    public static void ChoiceBegin(ForthVM vm) => C(vm).ChoiceBegin();
+
+    [ForthWord("[]", Immediate = true, CompileOnly = true, Effect = "( -- )", Doc = "Separates the alternatives of <CHOICE ... CHOICE>.")]
+    public static void ChoiceNext(ForthVM vm) => C(vm).ChoiceNext();
+
+    [ForthWord("CHOICE>", Immediate = true, CompileOnly = true, Effect = "( -- )", Doc = "Ends <CHOICE ... CHOICE>.")]
+    public static void ChoiceEnd(ForthVM vm) => C(vm).ChoiceEnd();
+
+    [ForthWord("REV~", Immediate = true, CompileOnly = true, Effect = "( flag -- flag' )",
+        Doc = "Continue with flag; if a guard fails later in this word, undo and continue with the flag inverted.")]
+    public static void RevTilde(ForthVM vm)
+    {
+        var c = C(vm);
+        c.ChoiceBegin();
+        c.ChoiceNext();
+        c.CompileWord(E(vm).Find("INVERT") ?? throw new ForthException(ForthError.UndefinedWord, "INVERT"));
+        c.ChoiceEnd();
+    }
+
     [ForthWord("AHEAD", Immediate = true, CompileOnly = true)]
     public static void Ahead(ForthVM vm) => C(vm).Ahead();
 

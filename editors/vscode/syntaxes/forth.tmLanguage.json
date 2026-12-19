@@ -78,7 +78,7 @@
     },
     "control": {
       "name": "keyword.control.forth",
-      "match": "(?i)(?<=^|\\s)(if|else|then|begin|while|repeat|until|again|do|\\?do|loop|\\+loop|leave|unloop|exit|recurse|case|of|endof|endcase|attempt|orelse|catch|throw|\\[|\\]|postpone|literal|\\['\\]|to|is)(?=\\s|$)"
+      "match": "(?i)(?<=^|\\s)(if|else|then|begin|while|repeat|until|again|do|\\?do|loop|\\+loop|leave|unloop|exit|recurse|case|of|endof|endcase|attempt|orelse|<choice|\\[\\]|choice>|-->|rev~|magic|catch|throw|\\[|\\]|postpone|literal|\\['\\]|to|is)(?=\\s|$)"
     },
     "numbers": {
       "patterns": [
