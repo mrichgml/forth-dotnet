@@ -32,6 +32,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequiredOverridesAllowed=dialog
 ChangesEnvironment=yes
+SetupIconFile=..\icon\forth.ico
 UninstallDisplayIcon={app}\forth-ide.exe
 WizardStyle=modern
 VersionInfoVersion={#AppVersion}

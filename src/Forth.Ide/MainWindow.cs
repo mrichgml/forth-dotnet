@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Forth.Runtime;
@@ -31,6 +32,7 @@ public sealed class MainWindow : Window
     public MainWindow()
     {
         Title = "Forth for .NET";
+        Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://forth-ide/Assets/forth-256.png")));
         Width = 1280;
         Height = 800;
         MinWidth = 800;

@@ -32,6 +32,14 @@ public class IdeTests
     }
 
     [AvaloniaFact]
+    public void Window_has_the_app_icon()
+    {
+        var w = new MainWindow();
+        Assert.NotNull(w.Icon);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Repl_line_updates_console_stack_and_dictionary()
     {
         var w = new MainWindow();
