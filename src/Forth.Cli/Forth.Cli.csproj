@@ -8,6 +8,7 @@
     <PackageId>Forth.Cli</PackageId>
     <Description>Forth for .NET: the forth command. An interactive Forth 2012 REPL, file runner and compiler to .NET assemblies, native executables and native libraries.</Description>
     <IsPackable>true</IsPackable>
+    <ApplicationIcon>..\Forth.Ide\Assets\forth.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Forth.Tests" />

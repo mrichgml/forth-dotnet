@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "publisher": "forth-dotnet",
   "license": "MIT",
+  "icon": "icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/mrichgml/forth-dotnet"
