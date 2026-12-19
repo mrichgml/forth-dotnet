@@ -44,7 +44,11 @@ to that line.
 
 The **Build** menu and the toolbar buttons turn the file in the current tab into
 a program that runs without the IDE. The file is saved first (you are asked for a
-name if it has none), and the output goes in a `build` folder beside it.
+name if it has none), and the output goes in a `build` folder beside it, unless you
+choose another folder in **File → Settings** (below). If the folder beside the file
+can't be written (the installed examples in Program Files, for instance), builds go
+to `Documents\Forth builds\<name>` instead. Anything that stops a build is shown in
+the Build tab.
 
 | Command | Keys | What it does |
 | --- | --- | --- |
@@ -63,6 +67,19 @@ separate process, so they never disturb the engine in the IDE, and you can keep
 working while one runs.
 
 ![The Build tab after Compare speed](images/ide-build.png)
+
+## Settings
+
+**File → Settings** (Ctrl+,) sets the folders the IDE uses. They are saved for next
+time in `settings.json`, in `%APPDATA%\Forth for .NET` on Windows (`~/.config/Forth for .NET`
+on Linux).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Build output folder** | empty: a `build` folder beside each file | Where Build IL and Build native put programs. Each program gets its own subfolder, for example `C:\Forth\builds\benchmark\native`. |
+| **Folder for Open and Save** | `Documents\Forth` | Where the Open and Save As dialogs start. |
+
+![Settings](images/ide-settings.png)
 
 ## Colours
 
