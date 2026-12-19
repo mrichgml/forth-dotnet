@@ -293,6 +293,11 @@ internal sealed class Compiler
     public void Finish()
     {
         if (ControlStack.Count != 0) throw new ForthException(ForthError.ControlStructureMismatch);
+        if (_engine.Interpreted && Definition.Parts.TrueForAll(OpInterpreter.CanInterpret))
+        {
+            FinishInterpreted();
+            return;
+        }
         var methods = new DynamicMethod[Definition.Parts.Count];
         for (int i = 0; i < methods.Length; i++)
         {
@@ -310,6 +315,23 @@ internal sealed class Compiler
         {
             var del = methods[i].CreateDelegate<Action<ForthVM>>();
             var part = Definition.Parts[i];
+            if (part.DoesId < 0) _engine.VM.XtTable[Word.Xt] = del;
+            else _engine.SetDoesSlot(part.DoesId, del, Definition, i);
+        }
+        _engine.Definitions.Add(Definition);
+    }
+
+    /// <summary>
+    /// Interpreted mode: no IL is generated; each part runs on <see cref="OpInterpreter"/>.
+    /// The word has no <see cref="Word.Method"/>, so other code calls it through its xt.
+    /// </summary>
+    private void FinishInterpreted()
+    {
+        Word.Method = null;
+        for (int i = 0; i < Definition.Parts.Count; i++)
+        {
+            var part = Definition.Parts[i];
+            var del = OpInterpreter.Create(part, _engine.DebugHooks);
             if (part.DoesId < 0) _engine.VM.XtTable[Word.Xt] = del;
             else _engine.SetDoesSlot(part.DoesId, del, Definition, i);
         }

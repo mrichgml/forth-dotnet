@@ -41,4 +41,32 @@ public class Screenshots
         await run.WaitAsync(TimeSpan.FromSeconds(10));
         w.Close();
     }
+
+    /// <summary>
+    /// The Build tab after Compare speed on examples/benchmark.fs. Takes a while (the benchmark runs
+    /// four ways), so it only runs when saving screenshots.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Render_build_screenshot()
+    {
+        string? dir = Environment.GetEnvironmentVariable("FORTH_IDE_SCREENSHOTS");
+        if (dir == null) return;
+        string? repo = AppContext.BaseDirectory;
+        while (repo != null && !File.Exists(Path.Combine(repo, "Forth.slnx"))) repo = Path.GetDirectoryName(repo);
+        string work = Directory.CreateTempSubdirectory("forth-shot-").FullName;
+        string src = Path.Combine(work, "benchmark.fs");
+        File.Copy(Path.Combine(repo!, "examples", "benchmark.fs"), src);
+        var w = new MainWindow { Width = 1280, Height = 860 };
+        w.Show();
+        w.OpenFile(src);
+        var compare = w.CompareAsync(includeNative: Environment.GetEnvironmentVariable("FORTH_NATIVE_TESTS") == "1");
+        await IdeTests.Until(() => compare.IsCompleted, 600_000);
+        await IdeTests.Until(() => w.BuildOutput.Text.Contains("Speed-up:"));
+        await Task.Delay(200);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Directory.CreateDirectory(dir);
+        w.CaptureRenderedFrame()!.Save(Path.Combine(dir, "ide-build.png"));
+        w.Close();
+        Directory.Delete(work, true);
+    }
 }

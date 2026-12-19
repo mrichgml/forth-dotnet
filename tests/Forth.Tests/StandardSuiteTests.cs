@@ -35,6 +35,16 @@ public class StandardSuiteTests
     [InlineData("core.fr", "coreplustest.fth", "utilities.fth", "errorreport.fth", "coreexttest.fth", "doubletest.fth", "exceptiontest.fth", "searchordertest.fth", "stringtest.fth")]
     public void Suite_reports_no_errors_with_debug_hooks(params string[] files) => RunSuite(optimize: true, files, debug: true);
 
+    /// <summary>The same suite with no IL at all: every word runs on the interpreter (forth --interpret).</summary>
+    [Theory]
+    [InlineData("core.fr", "coreplustest.fth", "utilities.fth", "errorreport.fth", "coreexttest.fth", "doubletest.fth", "exceptiontest.fth", "searchordertest.fth", "stringtest.fth")]
+    public void Suite_reports_no_errors_when_interpreted(params string[] files) => RunSuite(optimize: true, files, interpreted: true);
+
+    /// <summary>The interpreter with debugger hooks, as the IDE would run it.</summary>
+    [Theory]
+    [InlineData("core.fr", "coreplustest.fth", "utilities.fth", "errorreport.fth", "coreexttest.fth", "exceptiontest.fth")]
+    public void Suite_reports_no_errors_when_interpreted_with_debug_hooks(params string[] files) => RunSuite(optimize: true, files, debug: true, interpreted: true);
+
     /// <summary>The floating-point tests in the suite's fp folder, including paranoia.</summary>
     [Theory]
     [InlineData("ak-fp-test.fth")]
@@ -66,7 +76,7 @@ public class StandardSuiteTests
         if (file == "paranoia.4th") Assert.Contains("No failures, defects nor flaws have been discovered", f.Output);
     }
 
-    private static void RunSuite(bool optimize, string[] files, bool debug = false)
+    private static void RunSuite(bool optimize, string[] files, bool debug = false, bool interpreted = false)
     {
         string? dir = SuiteDir();
         if (dir == null)
@@ -76,6 +86,7 @@ public class StandardSuiteTests
         }
 
         var f = new ForthTestHost(optimize: optimize);
+        f.Engine.Interpreted = interpreted;
         var debugger = new Forth.Tools.ForthDebugger();
         if (debug)
         {

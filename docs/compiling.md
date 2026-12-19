@@ -184,6 +184,36 @@ strings and pictured numeric output, works the same as in the REPL. The tests in
 `tests/Forth.Tests/BuildTests.cs` check that a compiled program prints exactly
 what the interpreter prints.
 
+## Interpreted, IL or native: how fast is each?
+
+Forth for .NET normally compiles every definition to IL, but it can also run
+without IL, the way a classic Forth inner interpreter does:
+
+```sh
+forth --interpret app.fs        # run app.fs with every word interpreted
+```
+
+The engine records each definition as a list of simple operations anyway (that is
+what it turns into IL), so in this mode a loop steps through that list instead.
+It passes the same Forth 2012 test suite. Definitions that use `ATTEMPT` or
+.NET calls bound at compile time are still compiled to IL. `forth build` always
+saves IL, whichever mode you load the file in. In C#, set `ForthEngine.Interpreted`.
+
+`forth compare` runs a program's `MAIN` all four ways and lines up the timings it
+prints:
+
+```sh
+forth compare examples/benchmark.fs              # interpreted, IL (REPL), IL (dotnet), native
+forth compare app.fs --no-native                 # skip the native build
+forth compare app.fs --entry run-tests           # time another word instead of MAIN
+```
+
+Every line the program prints that looks like `<name> <number> ms` becomes a row of
+the table. [examples/README.md](../examples/README.md#benchmarkfs-interpreted-il-and-native)
+shows typical results and explains them: IL is five to ten times faster than
+interpreting, and the three compiled ways are close to each other. The IDE runs the
+same comparison from **Build → Compare speed**.
+
 ## Requirements for native builds
 
 `--native` and `--native-lib` need the .NET 10 SDK and the platform's native linker:
@@ -202,4 +232,5 @@ about 2.5 MB that starts in a few milliseconds; using .NET types adds their code
   word into a jump. A word like `: forever recurse ;` then loops forever instead of
   running out of stack. Any other infinite recursion fails with exception -5.
 - Benchmarks are in `benchmarks/bench.fs`: run `forth benchmarks/bench.fs`, or
-  build it with and without `--no-optimize` to compare.
+  build it with and without `--no-optimize` to compare. `examples/benchmark.fs`
+  compares interpreted, IL and native code (see above).
