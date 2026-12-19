@@ -62,7 +62,12 @@ which rolls the machine back when a risky path fails:
 ```sh
 forth build app.fs --exe      # app.dll: run with "dotnet app.dll"
 forth build app.fs --native   # a native executable (Native AOT)
+forth compare app.fs          # time MAIN interpreted, as IL and as native code
 ```
+
+The IDE has the same builds on its **Build** menu. To see what compiling buys you,
+run [examples/benchmark.fs](examples/benchmark.fs) with **Build → Compare speed**;
+the [examples guide](examples/README.md) lists all the examples.
 
 ## How it works
 

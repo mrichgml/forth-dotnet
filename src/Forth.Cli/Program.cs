@@ -13,6 +13,7 @@ public static class Program
           forth run <file.fs> [...] Same as above
           forth -i <file.fs> [...]  Run source files, then start the REPL
           forth -e "<forth code>"   Evaluate code, then exit
+          forth --interpret ...     Run without compiling words to IL (slower; to compare)
           forth build <file.fs> [...] [options]
                                     Compile to a .NET assembly. Options:
                                       -o <path>       output (default: <first file>.dll)
@@ -23,6 +24,10 @@ public static class Program
                                       --entry <word>  word to run at start-up (default: MAIN)
                                       -r <rid>        native target, e.g. win-x64 (default: this machine)
                                       --no-optimize   turn off the virtual-stack optimiser
+          forth compare <file.fs> [...] [--entry <word>] [--no-native]
+                                    Run MAIN interpreted, as IL in memory, as a saved IL
+                                    assembly and as a native executable, and show the
+                                    "<name> <n> ms" lines it prints side by side
           forth --help              Show this help
         """;
 
@@ -41,6 +46,7 @@ public static class Program
     private static int Run(string[] args)
     {
         if (args.Length > 0 && args[0] == "build") return BuildCommand.Run(args[1..]);
+        if (args.Length > 0 && args[0] == "compare") return CompareCommand.Run(args[1..]);
 
         var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = false };
         var engine = new ForthEngine(output, Console.In);
@@ -57,6 +63,10 @@ public static class Program
                     return 0;
                 case "-i":
                     interactive = true;
+                    break;
+                case "--interpret":
+                    engine.Interpreted = true;
+                    interactive |= args.Length == 1;
                     break;
                 case "-e" when i + 1 < args.Length:
                     snippets.Add(args[++i]);

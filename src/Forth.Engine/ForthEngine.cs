@@ -166,6 +166,15 @@ public sealed partial class ForthEngine : IForthHost
     public bool Optimize { get; set; } = true;
 
     /// <summary>
+    /// When true, new colon definitions are not compiled to IL: their recorded ops are run
+    /// by a simple interpreter loop instead. Much slower; it exists to show what the IL
+    /// compiler gains (see examples/benchmark.fs). Definitions that use ATTEMPT or
+    /// compile-time-bound .NET calls are still compiled to IL. <c>forth build</c> is not
+    /// affected: saved assemblies are always IL.
+    /// </summary>
+    public bool Interpreted { get; set; }
+
+    /// <summary>
     /// When true, definitions are compiled with a debugger hook before each token, and the
     /// interpreter calls <see cref="ForthVM.Debugger"/> before each top-level token. Slower;
     /// meant for the IDE. Saved assemblies never contain the hooks.

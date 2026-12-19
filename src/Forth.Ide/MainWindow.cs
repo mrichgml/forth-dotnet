@@ -22,6 +22,11 @@ public sealed class MainWindow : Window
     private readonly StackView _stacks = new();
     private readonly DictionaryView _dictionary = new();
     private readonly MemoryView _memory;
+    private readonly BuildOutputView _buildOutput = new();
+    private readonly BuildRunner _builder = new();
+    private readonly TabControl _bottomTabs = new();
+    private TabItem _buildTab = null!;
+    private BuiltProgram? _lastBuild;
     private readonly TextBlock _status = new() { Margin = new Thickness(8, 3), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _state = new() { Margin = new Thickness(8, 3), FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly List<Control> _debugButtons = new();
@@ -46,6 +51,8 @@ public sealed class MainWindow : Window
         Content = BuildLayout();
         AddKeyBindings();
 
+        _builder.Output += (line, _) => _buildOutput.AppendLine(line);
+        _builder.RunningChanged += () => Dispatcher.UIThread.Post(UpdateState);
         _console.LineEntered += OnConsoleLine;
         _dictionary.WordActivated += GoTo;
         _dictionary.Show(_host.Dictionary);
@@ -68,6 +75,13 @@ public sealed class MainWindow : Window
     public DictionaryView Dictionary => _dictionary;
 
     public MemoryView Memory => _memory;
+
+    public BuildOutputView BuildOutput => _buildOutput;
+
+    public BuildRunner Builder => _builder;
+
+    /// <summary>The program the last successful build made, if any.</summary>
+    public BuiltProgram? LastBuild => _lastBuild;
 
     public string StatusText => _status.Text ?? "";
 
@@ -103,14 +117,11 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(statusBar, Dock.Bottom);
         root.Children.Add(statusBar);
 
-        var bottomTabs = new TabControl
-        {
-            Items =
-            {
-                new TabItem { Header = "Console", Content = _console },
-                new TabItem { Header = "Memory", Content = _memory },
-            },
-        };
+        var bottomTabs = _bottomTabs;
+        _buildTab = new TabItem { Header = "Build", Content = _buildOutput };
+        bottomTabs.Items.Add(new TabItem { Header = "Console", Content = _console });
+        bottomTabs.Items.Add(new TabItem { Header = "Memory", Content = _memory });
+        bottomTabs.Items.Add(_buildTab);
         bottomTabs.SelectionChanged += (_, _) => _memory.Refresh();
 
         var centre = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
@@ -208,6 +219,21 @@ public sealed class MainWindow : Window
                 },
                 new MenuItem
                 {
+                    Header = "_Build",
+                    Items =
+                    {
+                        Item("Build _IL assembly", () => _ = BuildAsync(native: false), "Ctrl+Shift+B"),
+                        Item("Build _native executable", () => _ = BuildAsync(native: true), "Ctrl+Alt+B"),
+                        Item("_Run last build", () => _ = RunLastBuildAsync(), "Ctrl+F5"),
+                        new Separator(),
+                        Item("_Compare speed: interpreted, IL and native", () => _ = CompareAsync()),
+                        new Separator(),
+                        Item("C_ancel build", CancelBuild),
+                        Item("_Open build folder", () => _ = OpenBuildFolderAsync()),
+                    },
+                },
+                new MenuItem
+                {
                     Header = "_Help",
                     Items =
                     {
@@ -241,6 +267,11 @@ public sealed class MainWindow : Window
                 B("Step into", "Go into the next word (F11)", () => Step(d => d.StepInto()), true),
                 B("Step out", "Run until this word returns (Shift+F11)", () => Step(d => d.StepOut()), true),
                 B("● Breakpoint", "Toggle a breakpoint on this line (F9)", ToggleBreakpointAtCaret),
+                new Border { Width = 12 },
+                B("Build IL", "Compile the file to a .NET assembly in build/il (Ctrl+Shift+B)", () => _ = BuildAsync(native: false)),
+                B("Build native", "Compile the file to a native executable in build/native (Ctrl+Alt+B)", () => _ = BuildAsync(native: true)),
+                B("Run build", "Run the program the last build made (Ctrl+F5)", () => _ = RunLastBuildAsync()),
+                B("Compare speed", "Run MAIN interpreted, as IL and as native code, and compare the timings", () => _ = CompareAsync()),
             },
         };
     }
@@ -264,6 +295,9 @@ public sealed class MainWindow : Window
         Bind("Ctrl+W", CloseTab);
         Bind("F1", ShowHelpAtCaret);
         Bind("F12", GoToDefinitionAtCaret);
+        Bind("Ctrl+Shift+B", () => _ = BuildAsync(native: false));
+        Bind("Ctrl+Alt+B", () => _ = BuildAsync(native: true));
+        Bind("Ctrl+F5", () => _ = RunLastBuildAsync());
     }
 
     // =====================================================================
@@ -449,7 +483,7 @@ public sealed class MainWindow : Window
     {
         bool paused = _host.Debugger.IsPaused;
         bool running = _host.IsRunning;
-        _state.Text = paused ? "PAUSED" : _host.IsWaitingForInput ? "WAITING FOR INPUT" : running ? "RUNNING" : "READY";
+        _state.Text = _builder.IsRunning ? "BUILDING" : paused ? "PAUSED" : _host.IsWaitingForInput ? "WAITING FOR INPUT" : running ? "RUNNING" : "READY";
         _console.SetPrompt(_host.IsWaitingForInput ? "input>" : running ? "…" : "ok>");
         foreach (var b in _debugButtons) b.IsEnabled = paused;
         Title = CurrentTab is { } t ? $"{t.Title} — Forth for .NET" : "Forth for .NET";
@@ -466,6 +500,173 @@ public sealed class MainWindow : Window
         if (!CanReadEngine) return null;
         var w = _host.Engine.Find(s);
         return w != null && w.Body > 0 ? w.Body : null;
+    }
+
+    // =====================================================================
+    // Build
+    // =====================================================================
+
+    /// <summary>The build folder for a source file: build/ beside it.</summary>
+    public static string BuildFolder(string sourcePath) =>
+        Path.Combine(Path.GetDirectoryName(sourcePath) ?? ".", "build");
+
+    /// <summary>Saves the current tab (asking for a name if it has none) and returns its path.</summary>
+    private async Task<string?> SavedSourceAsync()
+    {
+        if (CurrentTab is not { } tab) return null;
+        if (tab.Path == null) await SaveAsync(true);
+        else if (tab.IsDirty) tab.Save(tab.Path);
+        return tab.Path;
+    }
+
+    private static bool DefinesMain(EditorTab tab) =>
+        tab.Classified.Definitions.Any(d => d.Name.Equals("MAIN", StringComparison.OrdinalIgnoreCase));
+
+    private bool StartBuild(string what)
+    {
+        if (_builder.IsRunning)
+        {
+            _status.Text = "A build is already running. Cancel it from the Build menu, or wait for it to finish.";
+            return false;
+        }
+        _buildOutput.Clear();
+        _bottomTabs.SelectedItem = _buildTab;
+        _status.Text = what + "…";
+        UpdateState();
+        return true;
+    }
+
+    /// <summary>
+    /// Compiles the current file with <c>forth build</c>: to a .NET assembly in build/il
+    /// (a runnable program if the file defines MAIN, otherwise a library), or to a
+    /// native executable in build/native. Returns true if the build worked.
+    /// </summary>
+    public async Task<bool> BuildAsync(bool native)
+    {
+        if (_builder.IsRunning || await SavedSourceAsync() is not { } source) return false;
+        var tab = CurrentTab!;
+        bool hasMain = DefinesMain(tab);
+        if (native && !hasMain)
+        {
+            _status.Text = "A native executable starts by running MAIN. Define a word called MAIN first.";
+            return false;
+        }
+        string name = Path.GetFileNameWithoutExtension(source);
+        string outDir = Path.Combine(BuildFolder(source), native ? "native" : "il");
+        Directory.CreateDirectory(outDir);
+        var args = new List<string> { "build", source };
+        string output;
+        if (native)
+        {
+            output = Path.Combine(outDir, name + (OperatingSystem.IsWindows() ? ".exe" : ""));
+            args.AddRange(["--native", "-o", Path.Combine(outDir, name)]);
+        }
+        else
+        {
+            output = Path.Combine(outDir, name + ".dll");
+            args.AddRange(["-o", output]);
+            if (hasMain) args.Add("--exe");
+        }
+
+        string kind = native ? "native executable" : hasMain ? "IL program" : "IL library";
+        if (!StartBuild($"Building {name} as a {kind}")) return false;
+        _buildOutput.AppendLine($"— building {Path.GetFileName(source)} as a {kind} —");
+        if (native) _buildOutput.AppendLine("Native AOT compilation takes a minute or so, and needs the .NET SDK and a C linker.");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int code = await _builder.RunForthAsync(args, Path.GetDirectoryName(source)!);
+        sw.Stop();
+        bool ok = code == 0 && File.Exists(output);
+        if (ok)
+        {
+            _lastBuild = new BuiltProgram(output, native, Runnable: native || hasMain);
+            _buildOutput.AppendLine($"— build succeeded in {sw.Elapsed.TotalSeconds:0.0} s —");
+            _status.Text = $"Built {output}" + (_lastBuild.Runnable ? ".  Ctrl+F5 runs it." : "");
+        }
+        else
+        {
+            _buildOutput.AppendLine($"— build failed (exit code {code}) —");
+            _status.Text = "Build failed. See the Build tab.";
+            await Task.Delay(50); // let the last lines reach the view
+            ShowErrorLocation(FirstErrorLocation(_buildOutput.Text));
+        }
+        UpdateState();
+        return ok;
+    }
+
+    /// <summary>The first "file:line: error" location in build output, if any.</summary>
+    public static string? FirstErrorLocation(string output)
+    {
+        foreach (var line in output.Split('\n'))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(line, @"^(?<loc>.+:\d+): error");
+            if (m.Success) return m.Groups["loc"].Value;
+        }
+        return null;
+    }
+
+    /// <summary>Runs the program the last build made, showing its output in the Build tab.</summary>
+    public async Task<int> RunLastBuildAsync()
+    {
+        if (_lastBuild is not { } b || !File.Exists(b.Path))
+        {
+            _status.Text = "Nothing to run yet. Build the file first (Build IL or Build native).";
+            return -1;
+        }
+        if (!b.Runnable)
+        {
+            _status.Text = "The last build made a library (the file has no MAIN), so there is nothing to run.";
+            return -1;
+        }
+        if (!StartBuild($"Running {Path.GetFileName(b.Path)}")) return -1;
+        _buildOutput.AppendLine($"— running {b.Path} —");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int code = b.Native
+            ? await _builder.RunAsync(b.Path, [], Path.GetDirectoryName(b.Path)!)
+            : await _builder.RunAsync(BuildRunner.DotnetHost(), [b.Path], Path.GetDirectoryName(b.Path)!);
+        sw.Stop();
+        _buildOutput.AppendLine($"— exit code {code}, {sw.Elapsed.TotalMilliseconds:0} ms —");
+        _status.Text = $"{Path.GetFileName(b.Path)} finished with exit code {code} in {sw.Elapsed.TotalMilliseconds:0} ms";
+        UpdateState();
+        return code;
+    }
+
+    /// <summary>Runs <c>forth compare</c> on the current file: MAIN interpreted, as IL and as native code.</summary>
+    public async Task<int> CompareAsync(bool includeNative = true)
+    {
+        if (_builder.IsRunning || await SavedSourceAsync() is not { } source) return -1;
+        if (!DefinesMain(CurrentTab!))
+        {
+            _status.Text = "Compare speed runs MAIN. Define a word called MAIN first (see examples/benchmark.fs).";
+            return -1;
+        }
+        if (!StartBuild($"Comparing {Path.GetFileName(source)}")) return -1;
+        _buildOutput.AppendLine($"— comparing {Path.GetFileName(source)}: interpreted, IL and native —");
+        _buildOutput.AppendLine("This runs MAIN four ways and builds a native executable, so it takes a minute or two.");
+        var args = new List<string> { "compare", source };
+        if (!includeNative) args.Add("--no-native");
+        int code = await _builder.RunForthAsync(args, Path.GetDirectoryName(source)!);
+        _status.Text = code == 0 ? "Comparison finished: the table is at the end of the Build tab." : "The comparison failed. See the Build tab.";
+        UpdateState();
+        return code;
+    }
+
+    private void CancelBuild()
+    {
+        if (!_builder.IsRunning) return;
+        _builder.Cancel();
+        _status.Text = "Build cancelled";
+    }
+
+    private async Task OpenBuildFolderAsync()
+    {
+        string? dir = _lastBuild != null ? Path.GetDirectoryName(_lastBuild.Path)
+            : CurrentTab?.Path is { } p ? BuildFolder(p) : null;
+        if (dir == null || !Directory.Exists(dir))
+        {
+            _status.Text = "There is no build folder yet. Build the file first.";
+            return;
+        }
+        await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(dir));
     }
 
     // =====================================================================
@@ -641,3 +842,9 @@ public sealed class MainWindow : Window
         tab.Editor.Focus();
     }
 }
+
+/// <summary>A program made by the Build menu.</summary>
+/// <param name="Path">The .dll or native executable.</param>
+/// <param name="Native">True for a native executable.</param>
+/// <param name="Runnable">False for a library (a file with no MAIN).</param>
+public sealed record BuiltProgram(string Path, bool Native, bool Runnable);

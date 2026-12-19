@@ -21,7 +21,8 @@ From a copy of the source code, `dotnet run --project src/Forth.Ide` does the sa
 | **Console** (bottom) | Program output, and a line where you type Forth. Up and Down recall earlier lines. When a program waits for input (`KEY`, `ACCEPT`) the prompt changes to `input>` and the line goes to the program. |
 | **Memory** (bottom tab) | A hex dump of data space. Type an address (`$2000`, `8192`) or the name of a `VARIABLE` or `CREATE` word and press Enter; **HERE** shows the end of the dictionary. |
 | **Stacks** (right) | The data, float and return stacks, top item first. Each cell shows its value in the current `BASE`, in hex, and as a character when it is printable. .NET objects show their type and text. Items that changed in the last step have a brown background. |
-| **Status bar** | READY, RUNNING, PAUSED or WAITING FOR INPUT, and the last result or error. |
+| **Build** (bottom tab) | Output of the Build menu: `forth build` messages and errors, the output of a built program, and the Compare speed table. |
+| **Status bar** | READY, RUNNING, PAUSED, WAITING FOR INPUT or BUILDING, and the last result or error. |
 
 ## Running code
 
@@ -38,6 +39,30 @@ console if they disagree.
 
 Errors appear in the console and the status bar with the file and line, and the editor jumps
 to that line.
+
+## Building programs
+
+The **Build** menu and the toolbar buttons turn the file in the current tab into
+a program that runs without the IDE. The file is saved first (you are asked for a
+name if it has none), and the output goes in a `build` folder beside it.
+
+| Command | Keys | What it does |
+| --- | --- | --- |
+| **Build IL assembly** | Ctrl+Shift+B | Compiles the file to a .NET assembly in `build/il`. If the file defines `MAIN` you get a program (`dotnet app.dll` runs it); otherwise a library that C# code can use. |
+| **Build native executable** | Ctrl+Alt+B | Compiles the file to a native executable in `build/native` with .NET Native AOT. It starts by running `MAIN`, and needs no .NET installed to run. Building takes a minute or so, and needs the .NET SDK and a C linker (see [compiling.md](compiling.md#requirements-for-native-builds)). |
+| **Run last build** | Ctrl+F5 | Runs the program the last build made, and shows its output in the Build tab. |
+| **Compare speed** | | Runs `MAIN` interpreted, as IL in memory, as a saved IL assembly and as a native executable, and shows the timings side by side. Try it on [examples/benchmark.fs](../examples/benchmark.fs); see [the examples guide](../examples/README.md#benchmarkfs-interpreted-il-and-native). |
+| **Cancel build** | | Stops a build, a comparison or a built program that is running. |
+| **Open build folder** | | Opens the folder with the last build in your file manager. |
+
+A build is just `forth build` run in the background, so it works exactly as described
+in [compiling.md](compiling.md): the file's top-level code runs at build time, and
+what memory looks like afterwards is saved in the program. When a build fails the
+error appears in the Build tab and the editor jumps to the line. Builds run in a
+separate process, so they never disturb the engine in the IDE, and you can keep
+working while one runs.
+
+![The Build tab after Compare speed](images/ide-build.png)
 
 ## Colours
 

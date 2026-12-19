@@ -27,6 +27,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Forth.Tools\Forth.Tools.csproj" />
+    <!-- The Build menu runs the forth command (forth build, forth compare) as a separate process.
+         Referencing it puts forth.dll beside forth-ide.dll, so the IDE can always find it. -->
+    <ProjectReference Include="..\Forth.Cli\Forth.Cli.csproj" />
   </ItemGroup>
   <!-- SkiaSharp and HarfBuzz ship debug symbols for their native libraries (about 300 MB);
        users never need them, so leave them out of published folders and the tool package. -->
