@@ -205,6 +205,16 @@ public sealed class MainWindow : Window
                 },
                 new MenuItem
                 {
+                    Header = "_Navigate",
+                    Items =
+                    {
+                        Item("_Go to definition", () => GoToDefinitionAtCaret(), "F12"),
+                        Item("Navigate _back", () => NavigateBack(), "Ctrl+OemMinus"),
+                        Item("Navigate _forward", () => NavigateForward(), "Ctrl+Shift+OemMinus"),
+                    },
+                },
+                new MenuItem
+                {
                     Header = "_Run",
                     Items =
                     {
@@ -244,7 +254,6 @@ public sealed class MainWindow : Window
                     Items =
                     {
                         Item("Help on word at caret", ShowHelpAtCaret, "F1"),
-                        Item("Go to definition", GoToDefinitionAtCaret, "F12"),
                     },
                 },
             },
@@ -300,7 +309,11 @@ public sealed class MainWindow : Window
         Bind("Ctrl+Shift+S", () => _ = SaveAsync(true));
         Bind("Ctrl+W", CloseTab);
         Bind("F1", ShowHelpAtCaret);
-        Bind("F12", GoToDefinitionAtCaret);
+        Bind("F12", () => GoToDefinitionAtCaret());
+        Bind("Ctrl+OemMinus", () => NavigateBack());
+        Bind("Alt+Left", () => NavigateBack());
+        Bind("Ctrl+Shift+OemMinus", () => NavigateForward());
+        Bind("Alt+Right", () => NavigateForward());
         Bind("Ctrl+OemComma", () => Fire(OpenSettingsAsync));
         Bind("Ctrl+Shift+B", () => Fire(() => BuildAsync(native: false)));
         Bind("Ctrl+Alt+B", () => Fire(() => BuildAsync(native: true)));
@@ -785,6 +798,7 @@ public sealed class MainWindow : Window
         };
         tab.BreakpointsChanged += () => _host.Debugger.SetLineBreakpoints(tab.SourcePath, tab.Breakpoints);
         AttachHover(tab);
+        AttachEditorCommands(tab);
         _tabs.Items.Add(item);
         _tabs.SelectedItem = item;
         return tab;
@@ -925,34 +939,198 @@ public sealed class MainWindow : Window
         tv.PointerHoverStopped += (_, _) => ToolTip.SetIsOpen(tab.Editor, false);
     }
 
-    private void GoToDefinitionAtCaret()
+    // ---- Go to definition (F12), like Visual Studio ----
+
+    private readonly Stack<(EditorTab Tab, int Offset)> _back = new();
+    private readonly Stack<(EditorTab Tab, int Offset)> _forward = new();
+    private readonly Dictionary<string, (DateTime Stamp, ClassifiedDocument Doc)> _fileCache = new(DefinitionFinder.PathComparer);
+
+    /// <summary>
+    /// Goes to the definition of the word at the caret: in this file, a file it INCLUDEs,
+    /// the dictionary's record of where the word was compiled, or another open file.
+    /// Built-in words have no source, so the status bar says so instead.
+    /// </summary>
+    public DefinitionResult? GoToDefinitionAtCaret()
     {
-        if (CurrentTab is not { } tab || tab.WordAtCaret() is not { } word) return;
-        var local = tab.Classified.Definitions.LastOrDefault(d => d.Name.Equals(word, StringComparison.OrdinalIgnoreCase));
-        if (local != null)
+        if (CurrentTab is not { } tab) return null;
+        if (tab.WordAtCaret() is not { } word)
         {
-            tab.Editor.ScrollTo(local.StartLine + 1, local.NameColumn + 1);
-            tab.Editor.TextArea.Caret.Line = local.StartLine + 1;
-            tab.Editor.TextArea.Caret.Column = local.NameColumn + 1;
-            return;
+            _status.Text = "Put the caret on a word, then press F12 to go to its definition.";
+            return null;
         }
-        if (_host.Dictionary.Find(word) is { } w) GoTo(w);
+        var result = FindDefinition(tab, word, tab.Editor.TextArea.Caret.Line - 1);
+        ShowDefinition(result, tab);
+        return result;
     }
 
-    private void GoTo(WordInfo w)
+    /// <summary>Finds a word's definition as seen from <paramref name="tab"/>.</summary>
+    public DefinitionResult FindDefinition(EditorTab tab, string word, int caretLine)
     {
-        if (w.File == null || w.Line <= 0)
+        var finder = new DefinitionFinder(_host.Dictionary, LoadForDefinition);
+        var others = Tabs.Where(t => t != tab).Select(t => (t.SourcePath, t.Classified));
+        return finder.Find(word, tab.Path, tab.Classified, caretLine, others);
+    }
+
+    /// <summary>An open file's current text if it is open, otherwise the file on disk.</summary>
+    private ClassifiedDocument? LoadForDefinition(string path)
+    {
+        if (FindTab(path) is { } open) return open.Classified;
+        try
         {
-            _status.Text = DictionaryView.Describe(w).Replace('\n', ' ');
+            if (!File.Exists(path)) return null;
+            var stamp = File.GetLastWriteTimeUtc(path);
+            if (_fileCache.TryGetValue(path, out var c) && c.Stamp == stamp) return c.Doc;
+            var doc = SourceClassifier.Classify(File.ReadAllText(path), _host.Dictionary);
+            _fileCache[path] = (stamp, doc);
+            return doc;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private void ShowDefinition(DefinitionResult r, EditorTab from)
+    {
+        _status.Text = r.Message;
+        if (!r.Found) return;
+        EditorTab? target = r.File == null ? from : FindTab(r.File) ?? (File.Exists(r.File) ? OpenFile(r.File) : null);
+        if (target == null)
+        {
+            _status.Text = $"{r.Word} is defined in {r.File}, but that file could not be opened.";
             return;
         }
-        var tab = FindTab(w.File) ?? (File.Exists(w.File) ? OpenFile(w.File) : null);
-        if (tab == null) return;
-        Select(tab);
-        tab.Editor.ScrollTo(w.Line, 1);
-        tab.Editor.TextArea.Caret.Line = w.Line;
-        tab.Editor.Focus();
+        RememberPosition(from);
+        MoveTo(target, r.Line + 1, r.Column + 1, r.Length);
     }
+
+    private void RememberPosition(EditorTab tab)
+    {
+        _back.Push((tab, tab.Editor.CaretOffset));
+        _forward.Clear();
+    }
+
+    /// <summary>Puts the caret on a 1-based line and column, selects <paramref name="length"/> characters, and focuses the editor.</summary>
+    private void MoveTo(EditorTab tab, int line, int column, int length = 0)
+    {
+        Select(tab);
+        var doc = tab.Editor.Document;
+        line = Math.Clamp(line, 1, doc.LineCount);
+        var dl = doc.GetLineByNumber(line);
+        int offset = dl.Offset + Math.Clamp(column - 1, 0, dl.Length);
+        length = Math.Clamp(length, 0, dl.EndOffset - offset);
+        if (length > 0) tab.Editor.Select(offset, length);
+        else tab.Editor.SelectionLength = 0;
+        tab.Editor.CaretOffset = offset + length;
+        tab.Editor.ScrollTo(line, column);
+        tab.Editor.TextArea.Caret.BringCaretToView();
+        Dispatcher.UIThread.Post(() => tab.Editor.TextArea.Focus());
+    }
+
+    private void MoveTo(EditorTab tab, int offset)
+    {
+        var loc = tab.Editor.Document.GetLocation(Math.Clamp(offset, 0, tab.Editor.Document.TextLength));
+        MoveTo(tab, loc.Line, loc.Column);
+    }
+
+    /// <summary>Goes back to where you were before the last Go to definition (Ctrl+-).</summary>
+    public bool NavigateBack() => Navigate(_back, _forward, "back");
+
+    /// <summary>Undoes Navigate back (Ctrl+Shift+-).</summary>
+    public bool NavigateForward() => Navigate(_forward, _back, "forward");
+
+    private bool Navigate(Stack<(EditorTab Tab, int Offset)> from, Stack<(EditorTab Tab, int Offset)> to, string direction)
+    {
+        while (from.Count > 0)
+        {
+            var (tab, offset) = from.Pop();
+            if (!Tabs.Contains(tab)) continue; // the tab was closed
+            if (CurrentTab is { } cur) to.Push((cur, cur.Editor.CaretOffset));
+            MoveTo(tab, offset);
+            _status.Text = "";
+            return true;
+        }
+        _status.Text = $"Nothing to go {direction} to.";
+        return false;
+    }
+
+    /// <summary>The editor's right-click menu, and Ctrl+Click to go to a definition.</summary>
+    private void AttachEditorCommands(EditorTab tab)
+    {
+        MenuItem Item(string header, Action run, string? gesture = null)
+        {
+            var m = new MenuItem { Header = header, Command = new RelayCommand(run) };
+            if (gesture != null) m.InputGesture = KeyGesture.Parse(gesture);
+            return m;
+        }
+        var goTo = Item("_Go to definition", () => GoToDefinitionAtCaret(), "F12");
+        var menu = new ContextMenu
+        {
+            Items =
+            {
+                goTo,
+                Item("Navigate _back", () => NavigateBack(), "Ctrl+OemMinus"),
+                Item("_Help on word", ShowHelpAtCaret, "F1"),
+                new Separator(),
+                Item("Run _selection or line", RunSelection, "Ctrl+Enter"),
+                Item("Toggle _breakpoint", ToggleBreakpointAtCaret, "F9"),
+                Item("Break on _word", ToggleWordBreakpoint, "Ctrl+F9"),
+                new Separator(),
+                Item("Cu_t", () => tab.Editor.Cut(), "Ctrl+X"),
+                Item("_Copy", () => tab.Editor.Copy(), "Ctrl+C"),
+                Item("_Paste", () => tab.Editor.Paste(), "Ctrl+V"),
+            },
+        };
+        menu.Opening += (_, _) =>
+        {
+            var word = tab.WordAtCaret();
+            goTo.Header = word != null ? $"_Go to definition of {word}" : "_Go to definition";
+            goTo.IsEnabled = word != null;
+        };
+        tab.Editor.ContextMenu = menu;
+
+        var area = tab.Editor.TextArea;
+        area.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            var point = e.GetCurrentPoint(area);
+            bool ctrlClick = point.Properties.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            bool rightClick = point.Properties.IsRightButtonPressed;
+            if (!ctrlClick && !rightClick) return;
+            var tv = area.TextView;
+            var pos = tv.GetPositionFloor(e.GetPosition(tv) + tv.ScrollOffset);
+            if (pos == null) return;
+            int offset = tab.Editor.Document.GetOffset(pos.Value.Location);
+            // Right-click moves the caret to the word clicked (unless it is inside the selection), as in Visual Studio.
+            if (rightClick)
+            {
+                var sel = tab.Editor.TextArea.Selection;
+                if (sel.IsEmpty || !sel.Contains(offset)) tab.Editor.CaretOffset = offset;
+                if (!sel.Contains(offset)) tab.Editor.SelectionLength = 0;
+                return;
+            }
+            tab.Editor.CaretOffset = offset;
+            GoToDefinitionAtCaret();
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>A word picked in the Dictionary panel: go to where it is defined.</summary>
+    private void GoTo(WordInfo w)
+    {
+        DefinitionResult r;
+        if (CurrentTab is { } tab)
+        {
+            r = FindDefinition(tab, w.Name, tab.Editor.TextArea.Caret.Line - 1);
+            // The panel shows the compiled word: prefer its recorded file over a same-named word in this file.
+            if (w.File != null && r.Found && r.File == null && !SameFile(tab.SourcePath, w.File))
+                r = new DefinitionFinder(_host.Dictionary, LoadForDefinition).Find(w.Name, null, EmptyDocument, 0);
+            ShowDefinition(r, tab);
+        }
+    }
+
+    private static readonly ClassifiedDocument EmptyDocument = SourceClassifier.Classify("", DictionarySnapshot.Empty);
+
+    private static bool SameFile(string a, string b) => DefinitionFinder.PathComparer.Equals(Path.GetFullPath(a), Path.GetFullPath(b));
 }
 
 /// <summary>A program made by the Build menu.</summary>

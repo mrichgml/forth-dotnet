@@ -116,8 +116,17 @@ public sealed partial class ForthEngine : IForthHost
     /// <summary>Adds a finished word to the current word list and makes it the latest.</summary>
     internal void Reveal(Word w)
     {
+        RecordSource(w);
         Current.Add(w);
         Latest = w;
+    }
+
+    /// <summary>Remembers the file and line a word is being defined on (for Go to Definition), if it is not known yet.</summary>
+    internal void RecordSource(Word w)
+    {
+        if (w.SourceFile != null || CurrentSourceFile is not { } file) return;
+        w.SourceFile = file;
+        w.SourceLine = CurrentLine;
     }
 
     private void RegisterPrimitives(Assembly asm)

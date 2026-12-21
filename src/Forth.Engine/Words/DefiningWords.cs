@@ -29,6 +29,7 @@ internal static class DefiningWords
     {
         if (e.Compiler != null) throw new ForthException(ForthError.CompilerNesting);
         var w = new Word(name, WordKind.Colon);
+        e.RecordSource(w); // the line of the colon, not of the semicolon
         e.AssignXt(w, _ => throw new ForthException(ForthError.UnsupportedOperation, $"{name} is not finished"));
         e.Compiler = new Compiler(e, w, e.VM.Sp) { };
         e.PendingReveal = reveal;
