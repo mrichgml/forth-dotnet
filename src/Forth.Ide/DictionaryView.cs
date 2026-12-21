@@ -4,6 +4,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Forth.Tools;
 
 namespace Forth.Ide;
@@ -44,9 +45,19 @@ public sealed class DictionaryView : UserControl
         {
             Setters = { new Setter(ListBoxItem.PaddingProperty, new Thickness(10, 3)) },
         });
-        _list.DoubleTapped += (_, _) =>
+        // One click (or Enter) goes to the word's definition.
+        _list.Tapped += (_, e) =>
         {
-            if (_list.SelectedItem is WordInfo w) WordActivated?.Invoke(w);
+            if (e.Source is Visual v && v.FindAncestorOfType<ListBoxItem>(includeSelf: true) != null && _list.SelectedItem is WordInfo w)
+                WordActivated?.Invoke(w);
+        };
+        _list.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter && _list.SelectedItem is WordInfo w)
+            {
+                WordActivated?.Invoke(w);
+                e.Handled = true;
+            }
         };
         _search.TextChanged += (_, _) => Refresh();
         var dock = new DockPanel();
@@ -58,10 +69,13 @@ public sealed class DictionaryView : UserControl
         Content = dock;
     }
 
-    /// <summary>Double-click on a word.</summary>
+    /// <summary>A click (or Enter) on a word.</summary>
     public event Action<WordInfo>? WordActivated;
 
     public ListBox List => _list;
+
+    /// <summary>Acts as if <paramref name="w"/> was clicked.</summary>
+    public void Activate(WordInfo w) => WordActivated?.Invoke(w);
 
     public static string Describe(WordInfo w)
     {

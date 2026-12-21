@@ -66,12 +66,13 @@ public class LspTests
         var hoverSquare = Request("textDocument/hover", At(uri, 3, 3));
         var defSquare = Request("textDocument/definition", At(uri, 3, 3));
         var defHelper = Request("textDocument/definition", At(uri, 3, 10));
+        var defDup = Request("textDocument/definition", At(uri, 2, 3));
         var symbols = Request("textDocument/documentSymbol", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri } });
         var folding = Request("textDocument/foldingRange", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri } });
         var tokens = Request("textDocument/semanticTokens/full", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri } });
         var completion = Request("textDocument/completion", At(uri, 3, 0));
 
-        var replies = Talk(Open(uri, text), hoverDup, hoverSquare, defSquare, defHelper, symbols, folding, tokens, completion);
+        var replies = Talk(Open(uri, text), hoverDup, hoverSquare, defSquare, defHelper, defDup, symbols, folding, tokens, completion);
 
         var diag = replies.Single(r => r["method"]?.GetValue<string>() == "textDocument/publishDiagnostics")["params"]!["diagnostics"]!.AsArray();
         var only = Assert.Single(diag);
@@ -85,6 +86,9 @@ public class LspTests
         var helperLoc = ResultOf(replies, defHelper)!;
         Assert.EndsWith("lib.fs", helperLoc["uri"]!.GetValue<string>());
         Assert.Equal(1, helperLoc["range"]!["start"]!["line"]!.GetValue<int>());
+        Assert.Null(ResultOf(replies, defDup));
+        Assert.Contains(replies, r => r["method"]?.GetValue<string>() == "window/showMessage"
+            && r["params"]!["message"]!.GetValue<string>().Contains("DUP is built into Forth"));
 
         Assert.Equal("square", ResultOf(replies, symbols)!.AsArray()[0]!["name"]!.GetValue<string>());
         Assert.Equal(2, ResultOf(replies, folding)!.AsArray()[0]!["endLine"]!.GetValue<int>());

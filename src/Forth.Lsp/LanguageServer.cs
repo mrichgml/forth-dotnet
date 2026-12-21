@@ -277,7 +277,23 @@ public sealed class LanguageServer
     {
         if (Doc(p) is not { } doc) return null;
         var (line, ch) = Pos(p);
-        if (WordAt(doc, line, ch) is not { } s || FindDefinition(doc, s.Text) is not { } hit) return null;
+        if (WordAt(doc, line, ch) is not { } s) return null;
+        if (FindDefinition(doc, s.Text) is not { } hit)
+        {
+            // Built-in words have no Forth source: say so, rather than leave the editor's bare "No definition found".
+            if (_dict.Find(s.Text) is { } w)
+                _rpc.Write(new JsonObject
+                {
+                    ["method"] = "window/showMessage",
+                    ["params"] = new JsonObject
+                    {
+                        ["type"] = 3,
+                        ["message"] = $"{w.Name} is built into Forth for .NET, so there is no Forth source to go to." +
+                            (w.Effect != null ? $" Stack effect: {w.Effect}" : ""),
+                    },
+                });
+            return null;
+        }
         var d = hit.Def;
         return new JsonObject
         {

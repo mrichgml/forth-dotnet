@@ -16,7 +16,7 @@ From a copy of the source code, `dotnet run --project src/Forth.Ide` does the sa
 
 | Area | What it shows |
 | --- | --- |
-| **Dictionary** (left) | Every word you can use, newest first. Type in the box to search. Hover for the stack effect and description; double-click a word you defined to jump to its source. |
+| **Dictionary** (left) | Every word you can use, newest first. Type in the box to search. Hover for the stack effect and description; click a word (or select it and press Enter) to jump to its definition. |
 | **Editor** (centre) | One tab per file. Colours come from the live dictionary (see below). Colon definitions can be folded with the `−` box in the margin. |
 | **Console** (bottom) | Program output, and a line where you type Forth. Up and Down recall earlier lines. When a program waits for input (`KEY`, `ACCEPT`) the prompt changes to `input>` and the line goes to the program. |
 | **Memory** (bottom tab) | A hex dump of data space. Type an address (`$2000`, `8192`) or the name of a `VARIABLE` or `CREATE` word and press Enter; **HERE** shows the end of the dictionary. |
@@ -99,7 +99,29 @@ on Linux).
 Colours update a moment after you type, and again after each run.
 
 **F1** shows help for the word under the caret in the status bar; hovering shows
-the same as a tooltip. **F12** goes to the word's definition.
+the same as a tooltip.
+
+### Go to definition
+
+Put the caret on a word and press **F12** (or right-click the word and choose
+**Go to definition**, or **Ctrl+click** it) to jump to where it is defined, as in
+Visual Studio. This works for colon definitions and for words made by `VARIABLE`,
+`CONSTANT`, `VALUE`, `CREATE`, `DEFER` and the other defining words. The IDE looks in:
+
+1. the file you are editing (if a word is defined twice, the definition in force
+   at the caret wins);
+2. the files it `INCLUDE`s or `REQUIRE`s, and the files those include, opening
+   them in a new tab;
+3. the dictionary: a word compiled from a file remembers the file and line, even
+   if that file is not open;
+4. the other open tabs.
+
+Words built into Forth for .NET, such as `DUP` or `IF`, are written in C#, so
+there is no Forth source to show: the status bar says so (press **F1** for help
+on them instead). Words typed in the console have no file either.
+
+**Ctrl+-** (or **Alt+Left**) goes back to where you were, and **Ctrl+Shift+-**
+(or **Alt+Right**) goes forward again. These are also in the **Navigate** menu.
 
 ## Debugging
 
