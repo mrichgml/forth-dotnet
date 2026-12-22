@@ -156,6 +156,20 @@ public sealed class BuildTests : IDisposable
         Assert.Equal("-21 ", compiled.TrimStart());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Compiled_choice_points_backtrack_like_the_interpreter(bool optimize)
+    {
+        var host = new ForthTestHost(optimize: optimize);
+        host.Run(ChoiceTests.Pythagoras + "\n: main pyth cr 1 2 <choice 3 [] 4 [] 5 choice> + + dup . 8 = --> ;");
+        string compiled = RunCompiled(host.Engine, "main", optimize);
+        string expected = host.Print("main");
+        Assert.Contains("3 4 5", expected);
+        Assert.Contains("6 7 8", expected);
+        Assert.Equal(expected, compiled);
+    }
+
     private string RunCompiled(ForthEngine engine, string word, bool optimize)
     {
         string path = Path.Combine(_dir, $"prog{Guid.NewGuid():N}.dll");

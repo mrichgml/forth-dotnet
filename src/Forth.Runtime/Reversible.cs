@@ -47,6 +47,9 @@ public static class Reversible
         internal object? HostState;
         internal TextWriter Out = TextWriter.Null;
         internal StringWriter Buffer = new();
+
+        /// <summary>True for a choice point (&lt;CHOICE), false for ATTEMPT.</summary>
+        internal bool IsChoice;
     }
 
     /// <summary>Records the bytes at [addr, addr+len) before they are overwritten.</summary>
@@ -58,7 +61,15 @@ public static class Reversible
     }
 
     /// <summary>ATTEMPT: takes a checkpoint and starts recording.</summary>
-    public static Checkpoint Begin(ForthVM vm)
+    public static Checkpoint Begin(ForthVM vm) => Begin(vm, choice: false);
+
+    /// <summary>
+    /// &lt;CHOICE: takes a checkpoint for a choice point. Unlike ATTEMPT, output is not held
+    /// back and effects are not refused: as in RVM-Forth, what was printed stays printed.
+    /// </summary>
+    public static Checkpoint BeginChoice(ForthVM vm) => Begin(vm, choice: true);
+
+    private static Checkpoint Begin(ForthVM vm, bool choice)
     {
         var st = States.GetOrCreateValue(vm);
         var cp = new Checkpoint
@@ -77,8 +88,13 @@ public static class Reversible
             UndoMark = st.Undo.Count,
             HostState = vm.Host?.Checkpoint(),
             Out = vm.Out,
+            IsChoice = choice,
         };
-        vm.Out = cp.Buffer;
+        if (!choice)
+        {
+            vm.Out = cp.Buffer;
+            vm.AttemptDepth++;
+        }
         vm.TrailDepth++;
         return cp;
     }
@@ -86,8 +102,12 @@ public static class Reversible
     /// <summary>The fast path finished: keep its effects and release its output.</summary>
     public static void Commit(ForthVM vm, Checkpoint cp)
     {
-        vm.Out = cp.Out;
-        vm.Out.Write(cp.Buffer.ToString());
+        if (!cp.IsChoice)
+        {
+            vm.Out = cp.Out;
+            vm.Out.Write(cp.Buffer.ToString());
+            vm.AttemptDepth--;
+        }
         vm.TrailDepth--;
         if (vm.TrailDepth == 0)
         {
@@ -107,7 +127,11 @@ public static class Reversible
     {
         var st = States.GetOrCreateValue(vm);
         vm.TrailDepth--;
-        vm.Out = cp.Out;
+        if (!cp.IsChoice)
+        {
+            vm.Out = cp.Out;
+            vm.AttemptDepth--;
+        }
 
         for (int i = st.Trail.Count - 1; i >= cp.TrailMark; i--)
         {
@@ -146,13 +170,49 @@ public static class Reversible
     }
 
     [ForthWord("ATTEMPTING?", Effect = "( -- flag )", Doc = "True while an ATTEMPT is in progress.")]
-    public static void Attempting(ForthVM vm) => vm.PushFlag(vm.TrailDepth > 0);
+    public static void Attempting(ForthVM vm) => vm.PushFlag(vm.AttemptDepth > 0);
 
     /// <summary>Fails with -515 if an attempt is in progress: <paramref name="what"/> cannot be undone.</summary>
     public static void CheckEffect(ForthVM vm, string what)
     {
-        if (vm.TrailDepth > 0)
+        if (vm.AttemptDepth > 0)
             throw new ForthException(ForthError.EffectInAttempt, $"{what} cannot be undone; move it out of ATTEMPT or use ON-UNDO");
+    }
+
+    // ---------------- RVM-style choice (after Bill Stoddart's RVM-Forth) ----------------
+
+    /// <summary>The guard: continue if flag is true, otherwise reverse to the last choice point.</summary>
+    [ForthWord("-->", Effect = "( flag -- )",
+        Doc = "Guard: if flag is false, execution reverses to the most recent <CHOICE and takes its next alternative.")]
+    public static void Guard(ForthVM vm)
+    {
+        if (vm.Pop() == 0) throw new ForthException(ForthError.Infeasible);
+    }
+
+    /// <summary>Reverse unconditionally: the same as FALSE --&gt;.</summary>
+    [ForthWord("MAGIC", Effect = "( -- )", Doc = "Reverse to the most recent <CHOICE and take its next alternative (FALSE -->).")]
+    public static void Magic(ForthVM vm) => throw new ForthException(ForthError.Infeasible);
+
+    /// <summary>True if <paramref name="ex"/> is the failure of a guard.</summary>
+    public static bool IsInfeasible(Exception ex) => ex is ForthException { Code: ForthError.Infeasible };
+
+    /// <summary>
+    /// An exception reached a choice point. Returns true if the choice should be retried
+    /// with alternative <paramref name="alt"/>+1: the guard failed and another alternative
+    /// is left, so everything since &lt;CHOICE has been undone. Returns false if the
+    /// exception should go on: for a failed guard on the last alternative the state is
+    /// still undone first (execution reverses past this choice); any other exception
+    /// leaves the state as it is, as THROW does.
+    /// </summary>
+    public static bool ChoiceFailed(ForthVM vm, Checkpoint cp, Exception ex, int alt, int count)
+    {
+        if (!IsInfeasible(ex))
+        {
+            Commit(vm, cp);
+            return false;
+        }
+        Rollback(vm, cp, ex);
+        return alt + 1 < count;
     }
 
     /// <summary>Types whose methods have no side effects outside the arguments and result.</summary>

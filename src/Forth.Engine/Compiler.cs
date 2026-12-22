@@ -16,6 +16,7 @@ internal enum CsKind
     Of,
     Attempt,
     OrElse,
+    Choice,
 }
 
 /// <summary>An entry on the control-flow stack. Labels are numbers local to the current part.</summary>
@@ -177,6 +178,52 @@ internal sealed class Compiler
         PushCs(new CsItem(CsKind.OrElse, a.Label));
     }
 
+    private int _choices;
+
+    /// <summary>The choice points in the current part, so CHOICE&gt; and [] can find their alternatives.</summary>
+    private readonly Dictionary<int, ChoiceInfo> _choiceInfo = new();
+
+    /// <summary>
+    /// &lt;CHOICE: starts a choice point (after RVM-Forth). The first alternative follows.
+    /// The choice point protects the rest of the definition, so it cannot be inside
+    /// another control structure.
+    /// </summary>
+    public void ChoiceBegin()
+    {
+        if (ControlStack.Count != 0)
+            throw new ForthException(ForthError.ControlStructureMismatch,
+                "<CHOICE cannot be inside IF, a loop, ATTEMPT or another <CHOICE; put the choice in a word of its own");
+        var info = new ChoiceInfo(_choices++) { End = NewLabel() };
+        info.Alternatives.Add(NewLabel());
+        _choiceInfo[info.Id] = info;
+        Add(new ChoiceOp(info));
+        Add(new LabelOp(info.Alternatives[0]));
+        PushCs(new CsItem(CsKind.Choice, info.Id));
+    }
+
+    /// <summary>[]: ends one alternative of &lt;CHOICE and starts the next.</summary>
+    public void ChoiceNext()
+    {
+        var item = PopCs(CsKind.Choice);
+        var info = _choiceInfo[item.Label];
+        Add(new BranchOp(info.End));
+        int next = NewLabel();
+        info.Alternatives.Add(next);
+        Add(new LabelOp(next));
+        PushCs(item);
+    }
+
+    /// <summary>CHOICE&gt;: ends the last alternative. Execution continues after it, still inside the choice point.</summary>
+    public void ChoiceEnd()
+    {
+        var item = PopCs(CsKind.Choice);
+        Add(new LabelOp(_choiceInfo[item.Label].End));
+        HasChoice = true;
+    }
+
+    /// <summary>True once the current part has a choice point (DOES&gt; cannot follow it).</summary>
+    private bool HasChoice { get; set; }
+
     public void Begin()
     {
         var dest = new CsItem(CsKind.Dest, NewLabel());
@@ -283,6 +330,7 @@ internal sealed class Compiler
     public void Does()
     {
         if (ControlStack.Count != 0) throw new ForthException(ForthError.ControlStructureMismatch);
+        if (HasChoice) throw new ForthException(ForthError.ControlStructureMismatch, "DOES> cannot follow <CHOICE ... CHOICE> in the same definition");
         int id = _engine.AllocateDoesSlot();
         Add(new SetDoesOp(id));
         _part = new Part(Word.Name + " (does)", id);

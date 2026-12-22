@@ -51,6 +51,12 @@ public static class ForthError
     /// <summary>Input, a .NET call or another effect that cannot be undone was tried inside ATTEMPT.</summary>
     public const int EffectInAttempt = -515;
 
+    /// <summary>
+    /// A guard (<c>--&gt;</c>) failed and no choice point had an alternative left: the
+    /// computation is infeasible. The REPL answers "ko" (after RVM-Forth).
+    /// </summary>
+    public const int Infeasible = -516;
+
     /// <summary>Returns the standard message for a THROW code, or null.</summary>
     public static string? Message(long code) => code switch
     {
@@ -92,6 +98,7 @@ public static class ForthError
         -513 => "Not a .NET object",
         -514 => ".NET binding error",
         -515 => "Effect inside ATTEMPT",
+        -516 => "Infeasible: no choice worked (ko)",
         _ => null,
     };
 }

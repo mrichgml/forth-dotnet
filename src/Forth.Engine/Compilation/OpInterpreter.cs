@@ -41,7 +41,7 @@ internal static class OpInterpreter
 
     /// <summary>True if every op in <paramref name="part"/> can be interpreted.</summary>
     public static bool CanInterpret(Part part) =>
-        part.Ops.TrueForAll(o => o is not (AttemptOp or OrElseOp or AttemptEndOp or DirectInteropOp));
+        part.Ops.TrueForAll(o => o is not (AttemptOp or OrElseOp or AttemptEndOp or ChoiceOp or DirectInteropOp));
 
     /// <summary>Builds a delegate that interprets <paramref name="part"/>.</summary>
     public static Action<ForthVM> Create(Part part, bool debugHooks)

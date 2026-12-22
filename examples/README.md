@@ -8,6 +8,7 @@ in the IDE (`forth-ide <file>`) and press F5.
 | [hello.fs](hello.fs) | A first program: words, loops and output. |
 | [interop.fs](interop.fs) | Calling .NET libraries from Forth. |
 | [reversible.fs](reversible.fs) | `ATTEMPT ... ORELSE ... THEN`: try a fast path, roll back and take a safe one. |
+| [choice.fs](choice.fs) | Search by backtracking with `<CHOICE ... [] ... CHOICE>` and the guard `-->` (after RVM-Forth): colouring a map. |
 | [benchmark.fs](benchmark.fs) | How much faster compiled Forth is: interpreted, IL and native, side by side. |
 | [notepad.fs](notepad.fs) | A text editor with windows, menus and file dialogs (Avalonia; Windows, Linux, macOS). |
 | [blocks.fs](blocks.fs) | Forth Blocks, a falling-blocks game (Avalonia; Windows, Linux, macOS). |

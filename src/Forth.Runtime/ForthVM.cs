@@ -250,8 +250,14 @@ public sealed class ForthVM
         return Mem.AsSpan(a, (int)len);
     }
 
-    /// <summary>The number of ATTEMPTs in progress. While it is non-zero, stores are recorded on a trail.</summary>
+    /// <summary>
+    /// The number of ATTEMPTs and choice points in progress. While it is non-zero, stores
+    /// are recorded on a trail.
+    /// </summary>
     public int TrailDepth;
+
+    /// <summary>The number of ATTEMPTs in progress (not choice points): effects that cannot be undone are refused.</summary>
+    public int AttemptDepth;
 
     public string GetString(long addr, long len) => len <= 0 ? "" : Encoding.UTF8.GetString(Bytes(addr, len));
 
