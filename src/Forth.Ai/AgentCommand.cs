@@ -41,14 +41,14 @@ public static class AgentCommand
     {
         bool win = windows ?? OperatingSystem.IsWindows();
         if (command.Contains(Path.DirectorySeparatorChar) || command.Contains(Path.AltDirectorySeparatorChar) || Path.IsPathRooted(command))
-            return File.Exists(command) ? Path.GetFullPath(command) : ProbeExtensions(command, pathExt, win);
+            return File.Exists(command) ? ExistingPath(command) : ProbeExtensions(command, pathExt, win);
 
         string path = pathEnv ?? Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (string dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             string candidate = Path.Combine(dir.Trim().Trim('"'), command);
             if (File.Exists(candidate) && (!win || Path.HasExtension(candidate)))
-                return Path.GetFullPath(candidate);
+                return ExistingPath(candidate);
             string? withExt = ProbeExtensions(candidate, pathExt, win);
             if (withExt != null) return withExt;
         }
@@ -123,17 +123,38 @@ public static class AgentCommand
 
     private static string? ProbeExtensions(string candidate, string? pathExt, bool windows)
     {
-        if (!windows) return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
+        if (!windows) return File.Exists(candidate) ? ExistingPath(candidate) : null;
         string ext = pathExt ?? Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD";
         foreach (string e in ext.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             foreach (string suffix in new[] { e, e.ToLowerInvariant(), e.ToUpperInvariant() }.Distinct(StringComparer.Ordinal))
             {
                 string path = candidate.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? candidate : candidate + suffix;
-                if (File.Exists(path)) return Path.GetFullPath(path);
+                if (File.Exists(path)) return ExistingPath(path);
             }
         }
-        return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
+        return File.Exists(candidate) ? ExistingPath(candidate) : null;
+    }
+
+    /// <summary>The path with the file name as it is stored, so Windows PATHEXT casing is not kept.</summary>
+    private static string ExistingPath(string path)
+    {
+        string full = Path.GetFullPath(path);
+        try
+        {
+            string? dir = Path.GetDirectoryName(full);
+            string name = Path.GetFileName(full);
+            if (dir != null && name.Length > 0)
+            {
+                foreach (string entry in Directory.EnumerateFileSystemEntries(dir))
+                {
+                    if (string.Equals(Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase))
+                        return entry;
+                }
+            }
+        }
+        catch (Exception) { }
+        return full;
     }
 
     private static bool IsBatch(string path) =>
