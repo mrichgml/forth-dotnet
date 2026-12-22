@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Forth.Ai/Forth.Ai.csproj" />
     <Project Path="src/Forth.Cli/Forth.Cli.csproj" />
     <Project Path="src/Forth.Engine/Forth.Engine.csproj" />
     <Project Path="src/Forth.Ide/Forth.Ide.csproj" />

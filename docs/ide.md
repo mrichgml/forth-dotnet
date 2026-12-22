@@ -21,6 +21,7 @@ From a copy of the source code, `dotnet run --project src/Forth.Ide` does the sa
 | **Console** (bottom) | Program output, and a line where you type Forth. Up and Down recall earlier lines. When a program waits for input (`KEY`, `ACCEPT`) the prompt changes to `input>` and the line goes to the program. |
 | **Memory** (bottom tab) | A hex dump of data space. Type an address (`$2000`, `8192`) or the name of a `VARIABLE` or `CREATE` word and press Enter; **HERE** shows the end of the dictionary. |
 | **Stacks** (right) | The data, float and return stacks, top item first. Each cell shows its value in the current `BASE`, in hex, and as a character when it is printable. .NET objects show their type and text. Items that changed in the last step have a brown background. |
+| **AI chat** (right, under the stacks) | Ask a model about the file you are editing. Hidden until you open it from **View → AI chat**, the toolbar, or Ctrl+Shift+A. |
 | **Build** (bottom tab) | Output of the Build menu: `forth build` messages and errors, the output of a built program, and the Compare speed table. |
 | **Status bar** | READY, RUNNING, PAUSED, WAITING FOR INPUT or BUILDING, and the last result or error. |
 
@@ -79,7 +80,175 @@ on Linux).
 | **Build output folder** | empty: a `build` folder beside each file | Where Build IL and Build native put programs. Each program gets its own subfolder, for example `C:\Forth\builds\benchmark\native`. |
 | **Folder for Open and Save** | `Documents\Forth` | Where the Open and Save As dialogs start. |
 
+The same window has an **AI chat** section: add, edit or remove providers, with a
+name, address, model and key. **Test connection** sends one very small paid
+request. Details are in [AI chat](#ai-chat) below.
+
 ![Settings](images/ide-settings.png)
+
+## AI chat
+
+**View → AI chat** (Ctrl+Shift+A), or the **AI chat** toolbar button, opens a
+panel under the stacks. The stacks stay visible while you chat. Opening the
+panel widens the right-hand column to at least 400 pixels; closing it puts the
+old width back. The IDE remembers whether the panel was open.
+
+Nothing is sent until you press **Send** or **Test connection**. Opening the
+panel, changing ticks or editing settings does not talk to a provider.
+
+### Setting up a provider
+
+Open **File → Settings** and use **Add** in the AI chat section. You can add
+more than one provider and pick which one the chat uses.
+
+**Claude.** Choose kind **Claude**. Keys come from
+[platform.claude.com](https://platform.claude.com), Anthropic's API console.
+A Claude.ai or Claude Pro subscription is not used, and the IDE does not sign
+in to Claude.ai or reuse Claude Code credentials. Paste the API key, leave the
+address as `https://api.anthropic.com` unless you were given another, and set
+the model name.
+
+**OpenAI-compatible services.** Choose kind **OpenAI-compatible**, enter the
+service's address (usually ending in `/v1`), the model name, and a key if the
+service needs one. The address must be `https`, except `http` for this PC
+(`localhost`, `127.0.0.1` or `::1`).
+
+**Ollama.** Run Ollama on this PC, add a provider with kind
+**OpenAI-compatible**, address `http://localhost:11434/v1`, and the name of a
+model you have pulled (for example `llama3.2`). No key is needed.
+
+**Coding agents.** Choose a preset when you add a provider. The command and
+arguments are editable:
+
+| Agent | Command | Arguments |
+| --- | --- | --- |
+| **Cursor** | `cursor-agent` | `acp` |
+| **Grok Build** | `grok` | `agent stdio` |
+| **Claude Agent** | `npx` | `-y @agentclientprotocol/claude-agent-acp` (needs Node.js 22 or later) |
+| **Codex** | `npx` | `-y @agentclientprotocol/codex-acp` (needs Node.js) |
+| **Gemini CLI** | `npx` | `-y @google/gemini-cli --acp` (needs Node.js) |
+| **Custom agent** | your command | your arguments |
+
+Grok Build is the new name for the Cursor agent command line. Install
+`cursor-agent` or `grok`, then sign in from a terminal with that agent's own
+login command (`cursor-agent login` or `grok login`). The IDE never asks for
+or stores a Cursor, Grok, ChatGPT, Google or Claude account password or token.
+If the agent says sign-in is needed, sign in from a terminal, then press
+**Restart**.
+
+Claude Agent is not Claude Code, and the IDE does not offer Claude.ai login.
+If you saved an Anthropic API key for Claude Agent, it is passed only to that
+process as `ANTHROPIC_API_KEY`.
+
+If the command is missing, the chat panel says so and what to install. The IDE
+never installs anything. The first time a command uses `npx`, the panel says
+that npx downloads a program and asks before running it.
+
+On Windows, `npx` and similar commands are `.cmd` files. The IDE looks them up
+on PATH with PATHEXT and runs a `.cmd` file through `cmd.exe`.
+
+The key box hides what you type. After a key is saved it is shown only as
+**Saved**, and the IDE never displays it again. Leave the box empty to keep the
+saved key. **Remove** deletes the provider and its key.
+
+### Where keys are kept
+
+Keys are never written to `settings.json`. Everything else about a provider
+(name, kind, address, model) is saved there, with the chat tick-box choices and
+whether the panel was open. An old `settings.json` without these fields still
+loads.
+
+- **Windows:** Windows Credential Manager.
+- **Linux:** the desktop key store, through `secret-tool`.
+- **Otherwise**, or if that store is not available: memory only. The settings
+  window says so clearly: the key will be **forgotten when the IDE closes**.
+
+### What is sent
+
+Tick what to include with your question:
+
+| Tick box | What goes with the question |
+| --- | --- |
+| **Current file** | The text in the current editor tab, including unsaved changes. Ticked at first. A long file is cut around the caret. |
+| **Selection** | The selected text, with line numbers. |
+| **Last error** | The last failed run, until a later run succeeds. |
+| **Stacks** | The data, float and return stacks from the last snapshot, or from the pause if the debugger is paused. |
+| **My words** | Words defined in a source file, not the built-in ones. |
+
+A box is greyed out when there is nothing to send. The IDE remembers which
+boxes you ticked. The first time you use each provider, one line in the chat
+says where the ticked items will be sent. For Ollama on this PC it says that
+nothing leaves the computer.
+
+Enter sends; Shift+Enter starts a new line. While a reply is arriving, **Send**
+becomes **Stop**. Fenced code in a reply is shown with the same Forth colours as
+the editor. Each block has **Copy**, **Insert at caret** (one undo step; the
+code is not run) and **Open in new tab**. After a reply, token counts are shown
+when the provider reports them.
+
+### Tools for API models
+
+Claude and OpenAI-compatible models can ask the IDE to check their own Forth.
+Coding agents already have their own tools, so the IDE does not offer these
+tools to them.
+
+| Tool | What it does |
+| --- | --- |
+| `find_word` | Looks up a word in the dictionary: stack effect, description and source location. |
+| `read_current_file` | Returns the open tab's text, including unsaved changes, only while **Current file** is ticked. |
+| `get_last_error` | Returns the last error, only while **Last error** is ticked. |
+| `get_stacks` | Returns the stack snapshots, only while **Stacks** is ticked. |
+| `run_forth` | Runs a piece of Forth and returns its output, errors and exit code. |
+
+Each read is shown as a short line in the chat. Those tools only read, so they
+do not ask first. If a tick box is off, the tool says so and does not return
+that item.
+
+`run_forth` never uses the IDE's live engine, so it does not change the stacks
+or the dictionary. The IDE writes the code to a temporary file and runs the
+`forth` command in a separate process, with the current file's folder as the
+working folder so `INCLUDE` works. Standard input is closed. After 10 seconds
+the whole process tree is stopped. At most 20,000 characters of output come
+back, and the temporary file is deleted.
+
+Before every run the chat shows the exact code with **Run** and **Don't run**.
+There is no "always allow": Forth here can call .NET, so it can change files or
+use the network. If you choose **Don't run**, the model is told the run was
+refused and the chat continues.
+
+The IDE checks the arguments and answers every tool call, including refused
+and failed ones. It stops after 10 tool rounds and says so. **Stop** cancels a
+waiting approval and a program that is running. If a model does not support
+tools, the chat says so once and carries on as plain chat.
+
+### Coding agents in the panel
+
+Agents appear in the same provider picker. The panel shows the working folder,
+which is the current file's folder. If the file has never been saved, the IDE
+asks you to save it first. Ticked context is sent in the same way as for a
+model.
+
+The panel says that an agent can read files and run commands by its own rules,
+and that the IDE only shows the questions the agent asks. Tool activity is
+shown as short single lines.
+
+When the agent asks to read a file, an open tab's unsaved text is returned.
+When it asks to write a file, the panel shows the old and new text and waits
+for **Accept** or **Reject**. Accepting updates the open tab as one undo step
+and saves the file. Paths outside the working folder are refused, after
+resolving `..` and links.
+
+When the agent asks permission, the panel shows its options as buttons and
+waits. It never answers for you. "Always allow" options are left out for now.
+**Stop**, **New chat** and closing the panel all answer cancelled.
+
+Agents can also change files directly. If an open file changes on disk and the
+tab has no unsaved changes, the IDE reloads it and says so. If the tab has
+unsaved changes, it asks whether to keep them or load the new version. Saving
+from the IDE does not count as an outside change.
+
+If the agent crashes, the panel shows a message and a **Restart** button.
+Closing the chat or the IDE closes the agent and its child processes.
 
 ## Colours
 
