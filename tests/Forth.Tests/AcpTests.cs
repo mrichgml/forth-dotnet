@@ -36,11 +36,13 @@ public class AcpTests
     [Fact]
     public async Task Cancelling_a_turn_sends_session_cancel()
     {
+        var promptSeen = new TaskCompletionSource();
         var sawCancel = new TaskCompletionSource();
         await using var pair = await AgentPair.Start(async agent =>
         {
             await agent.Handshake();
             var prompt = await agent.Read();
+            promptSeen.TrySetResult();
             var cancel = await agent.Read();
             Assert.Equal("session/cancel", cancel["method"]!.GetValue<string>());
             Assert.Null(cancel["id"]);
@@ -50,7 +52,7 @@ public class AcpTests
 
         using var cts = new CancellationTokenSource();
         var prompt = pair.Client.PromptAsync("Wait", cts.Token);
-        await Task.Delay(50);
+        await promptSeen.Task.WaitAsync(TimeSpan.FromSeconds(5));
         cts.Cancel();
         pair.Client.Cancel();
         string stop = await prompt.WaitAsync(TimeSpan.FromSeconds(5));
