@@ -71,9 +71,10 @@ working while one runs.
 
 ## Settings
 
-**File → Settings** (Ctrl+,) sets the folders the IDE uses. They are saved for next
-time in `settings.json`, in `%APPDATA%\Forth for .NET` on Windows (`~/.config/Forth for .NET`
-on Linux).
+**File → Settings** (Ctrl+,) sets the folders the IDE uses. Press **OK** to save
+them for next time in `settings.json`, in `%APPDATA%\Forth for .NET` on Windows
+(`~/.config/Forth for .NET` on Linux). **Cancel**, or closing the window, discards
+the changes.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -150,6 +151,10 @@ on PATH with PATHEXT and runs a `.cmd` file through `cmd.exe`.
 The key box hides what you type. After a key is saved it is shown only as
 **Saved**, and the IDE never displays it again. Leave the box empty to keep the
 saved key. **Remove** deletes the provider and its key.
+
+Press **OK** to save. **Cancel**, or closing the window, discards the changes.
+**OK** and **Cancel** stay at the bottom of the window. If you fill in the
+provider fields without pressing **Add**, **OK** still keeps that provider.
 
 ### Where keys are kept
 

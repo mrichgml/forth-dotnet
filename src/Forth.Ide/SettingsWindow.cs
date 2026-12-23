@@ -22,13 +22,17 @@ public sealed class SettingsWindow : Window
     private readonly TextBox _key = new() { PasswordChar = '•', PlaceholderText = "API key" };
     private readonly TextBox _command = new() { PlaceholderText = "Command" };
     private readonly TextBox _arguments = new() { PlaceholderText = "Arguments" };
-    private readonly ComboBox _kind = new() { ItemsSource = new[] { "Claude", "OpenAI-compatible", "Coding agent" } };
+    private readonly ComboBox _kind = new() { ItemsSource = new[] { "Claude", "OpenAI-compatible", "Coding agent" }, SelectedIndex = 0 };
     private readonly ComboBox _addPreset = new() { MinWidth = 180 };
     private readonly TextBlock _keyHint = new() { TextWrapping = TextWrapping.Wrap, Foreground = IdeTheme.Muted, FontSize = 12 };
     private readonly TextBlock _storeHint = new() { TextWrapping = TextWrapping.Wrap, Foreground = IdeTheme.Muted, FontSize = 12 };
     private readonly TextBlock _testResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private int _editIndex = -1;
     private bool _loading;
+    private bool _committed;
+    private readonly List<SavedAiProvider> _providerSnapshot;
+    private readonly Dictionary<string, string?> _secretSnapshot;
+    private readonly string? _selectedSnapshot;
 
     public SettingsWindow(IdeSettings settings, ISecretStore? secrets = null)
     {
@@ -47,12 +51,15 @@ public sealed class SettingsWindow : Window
         var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
         ok.Click += (_, _) =>
         {
+            EnsureProviderFromForm();
             ApplyEditor();
             settings.BuildFolder = Clean(_buildFolder.Text);
             settings.ProjectsFolder = Clean(_projectsFolder.Text);
+            _committed = true;
             Close(true);
         };
         cancel.Click += (_, _) => Close(false);
+        Closing += (_, _) => { if (!_committed) Revert(); };
 
         _addPreset.ItemsSource = new[] { "Claude", "OpenAI", "Ollama", "Custom" }
             .Concat(AcpPreset.All.Select(p => p.Name)).ToList();
@@ -69,8 +76,19 @@ public sealed class SettingsWindow : Window
 
         RefreshList();
         UpdateStoreHint();
+        _providerSnapshot = settings.AiProviders.Select(Clone).ToList();
+        _secretSnapshot = settings.AiProviders.ToDictionary(p => p.Id, p => _secrets.Get(SecretNames.ForProvider(p.Id)));
+        _selectedSnapshot = settings.SelectedAiProviderId;
 
-        Content = new ScrollViewer
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8,
+            Margin = new Thickness(16, 8, 16, 16),
+            Children = { ok, cancel },
+        };
+        var form = new ScrollViewer
         {
             Content = new StackPanel
             {
@@ -86,7 +104,7 @@ public sealed class SettingsWindow : Window
                     new TextBlock { Text = "AI chat", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
                     new TextBlock
                     {
-                        Text = "Providers the chat panel can use. Keys are not saved in settings.json.",
+                        Text = "Providers the chat panel can use. Keys are not saved in settings.json. Press OK to save. Closing the window discards changes.",
                         TextWrapping = TextWrapping.Wrap,
                         Foreground = IdeTheme.Muted,
                         FontSize = 12,
@@ -111,17 +129,14 @@ public sealed class SettingsWindow : Window
                         FontSize = 12,
                     },
                     _testResult,
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        Spacing = 8,
-                        Margin = new Thickness(0, 10, 0, 0),
-                        Children = { ok, cancel },
-                    },
                 },
             },
         };
+        var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        root.Children.Add(form);
+        Grid.SetRow(buttons, 1);
+        root.Children.Add(buttons);
+        Content = root;
     }
 
     /// <summary>The build folder text box (used by the tests).</summary>
@@ -217,6 +232,57 @@ public sealed class SettingsWindow : Window
         UpdateStoreHint();
     }
 
+    private void EnsureProviderFromForm()
+    {
+        if (_editIndex >= 0) return;
+        if (string.IsNullOrWhiteSpace(_name.Text) && string.IsNullOrWhiteSpace(_model.Text)
+            && string.IsNullOrWhiteSpace(_key.Text) && string.IsNullOrWhiteSpace(_address.Text)
+            && string.IsNullOrWhiteSpace(_command.Text))
+            return;
+
+        string name = string.IsNullOrWhiteSpace(_name.Text) ? "Claude" : _name.Text.Trim();
+        var kind = _kind.SelectedIndex == 2 ? AiProviderKind.Agent : _kind.SelectedIndex == 1 ? AiProviderKind.OpenAiCompatible : AiProviderKind.Claude;
+        var saved = new SavedAiProvider
+        {
+            Id = UniqueId(kind == AiProviderKind.Claude ? "claude" : kind == AiProviderKind.Agent ? "agent" : "custom"),
+            Name = name,
+            Kind = kind,
+            BaseUrl = string.IsNullOrWhiteSpace(_address.Text) && kind == AiProviderKind.Claude
+                ? ChatClientFactory.DefaultClaudeUrl
+                : (_address.Text ?? "").Trim(),
+            Model = string.IsNullOrWhiteSpace(_model.Text) && kind == AiProviderKind.Claude
+                ? AiProvider.Claude.Model
+                : (_model.Text ?? "").Trim(),
+            Command = (_command.Text ?? "").Trim(),
+            Arguments = (_arguments.Text ?? "").Trim(),
+        };
+        _settings.AiProviders.Add(saved);
+        _editIndex = _settings.AiProviders.Count - 1;
+    }
+
+    private void Revert()
+    {
+        foreach (var provider in _settings.AiProviders)
+        {
+            if (!_secretSnapshot.ContainsKey(provider.Id))
+                _secrets.Delete(SecretNames.ForProvider(provider.Id));
+        }
+        _settings.AiProviders.Clear();
+        foreach (var provider in _providerSnapshot) _settings.AiProviders.Add(Clone(provider));
+        _settings.SelectedAiProviderId = _selectedSnapshot;
+        foreach (var (id, secret) in _secretSnapshot)
+        {
+            if (secret == null) _secrets.Delete(SecretNames.ForProvider(id));
+            else _secrets.Set(SecretNames.ForProvider(id), secret);
+        }
+    }
+
+    private static SavedAiProvider Clone(SavedAiProvider p) => new()
+    {
+        Id = p.Id, Name = p.Name, Kind = p.Kind, BaseUrl = p.BaseUrl, Model = p.Model,
+        Command = p.Command, Arguments = p.Arguments,
+    };
+
     private void ApplyEditor()
     {
         if (_editIndex < 0 || _editIndex >= _settings.AiProviders.Count) return;
@@ -253,6 +319,7 @@ public sealed class SettingsWindow : Window
 
     private async Task TestConnectionAsync()
     {
+        EnsureProviderFromForm();
         ApplyEditor();
         if (_editIndex < 0) { _testResult.Text = "Select a provider first."; return; }
         var saved = _settings.AiProviders[_editIndex];

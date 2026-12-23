@@ -20,7 +20,11 @@ public sealed class LinuxSecretStore : ISecretStore
             var psi = StartInfo(["--help"]);
             using var p = Process.Start(psi);
             if (p == null) return false;
-            p.WaitForExit(3000);
+            if (!p.WaitForExit(3000))
+            {
+                try { p.Kill(entireProcessTree: true); } catch (Exception) { }
+                return false;
+            }
             return true;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
