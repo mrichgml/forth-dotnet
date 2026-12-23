@@ -168,6 +168,43 @@ public sealed class EditorTab
 
     public string? WordAtCaret() => WordAt(Editor.CaretOffset);
 
+    /// <summary>Replaces the whole buffer as one undo step. Does not run the text.</summary>
+    public void ReplaceAll(string text)
+    {
+        var doc = Editor.Document;
+        doc.UndoStack.StartUndoGroup();
+        try { doc.Text = text; }
+        finally { doc.UndoStack.EndUndoGroup(); }
+    }
+
+    /// <summary>Loads the file from disk and marks the tab clean.</summary>
+    public void ReloadFromDisk()
+    {
+        if (Path == null) return;
+        Editor.Document.Text = File.ReadAllText(Path);
+        IsDirty = false;
+        DirtyChanged?.Invoke();
+        Reclassify();
+    }
+
+    /// <summary>Inserts <paramref name="text"/> at the caret as one undo step. Does not run it.</summary>
+    public void InsertAtCaret(string text)
+    {
+        var doc = Editor.Document;
+        doc.UndoStack.StartUndoGroup();
+        try
+        {
+            if (Editor.SelectionLength > 0)
+                doc.Replace(Editor.SelectionStart, Editor.SelectionLength, text);
+            else
+                doc.Insert(Editor.CaretOffset, text);
+        }
+        finally
+        {
+            doc.UndoStack.EndUndoGroup();
+        }
+    }
+
     /// <summary>Colours tokens from the latest classification; unknown words are underlined.</summary>
     private sealed class Colorizer(EditorTab tab) : DocumentColorizingTransformer
     {

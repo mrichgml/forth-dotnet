@@ -85,4 +85,34 @@ public class Screenshots
         }
         win.Close();
     }
+
+    [AvaloniaFact]
+    public void Render_chat_screenshot()
+    {
+        string? dir = Environment.GetEnvironmentVariable("FORTH_IDE_SCREENSHOTS");
+        var previous = File.Exists(IdeSettings.FilePath) ? File.ReadAllText(IdeSettings.FilePath) : null;
+        var settings = IdeSettings.Load();
+        settings.AiProviders = [SavedAiProvider.From(Forth.Ai.AiProvider.Ollama with { Model = "llama3.2" })];
+        settings.SelectedAiProviderId = "ollama";
+        settings.Save();
+
+        var w = new MainWindow { Width = 1280, Height = 760 };
+        w.Show();
+        w.CurrentTab!.Editor.Document.Text = IdeTests.Example;
+        w.SetChatOpen(true);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var frame = w.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (dir != null)
+        {
+            Directory.CreateDirectory(dir);
+            frame!.Save(Path.Combine(dir, "ide-chat.png"));
+        }
+        w.Close();
+        if (previous == null)
+        {
+            if (File.Exists(IdeSettings.FilePath)) File.Delete(IdeSettings.FilePath);
+        }
+        else File.WriteAllText(IdeSettings.FilePath, previous);
+    }
 }

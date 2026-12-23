@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Forth.Ai;
 using Forth.Runtime;
 using Forth.Tools;
 
@@ -13,13 +14,14 @@ namespace Forth.Ide;
 
 /// <summary>
 /// The IDE window: dictionary on the left, editor tabs in the centre with the console
-/// and memory view below, the stack viewer on the right, and a status bar.
+/// and memory view below, the stack viewer and AI chat on the right, and a status bar.
 /// </summary>
 public sealed class MainWindow : Window
 {
     private readonly TabControl _tabs = new();
     private readonly ConsoleView _console = new();
     private readonly StackView _stacks = new();
+    private readonly ChatView _chat;
     private readonly DictionaryView _dictionary = new();
     private readonly MemoryView _memory;
     private readonly BuildOutputView _buildOutput = new();
@@ -34,6 +36,11 @@ public sealed class MainWindow : Window
     private EngineHost _host;
     private EditorTab? _pausedTab;
     private PauseInfo? _pause;
+    private RunResult? _lastError;
+    private Grid? _rightColumn;
+    private GridSplitter? _chatSplit;
+    private double _rightWidthBeforeChat = 320;
+    private bool _chatOpen;
 
     public MainWindow()
     {
@@ -48,8 +55,23 @@ public sealed class MainWindow : Window
         Resources["TabItemMinHeight"] = 32.0;
         _host = CreateHost();
         _memory = new MemoryView(ResolveAddress, () => CanReadEngine ? _host.Engine.VM : null);
+        _chat = new ChatView(new ChatHost
+        {
+            Settings = _settings,
+            CollectContext = CollectChatContext,
+            Dictionary = () => _host.Dictionary,
+            OpenSettings = OpenSettingsAsync,
+            InsertCode = InsertChatCode,
+            OpenCode = OpenChatCode,
+            CurrentFilePath = () => CurrentTab?.Path,
+            EnsureSavedAsync = EnsureSavedForAgentAsync,
+            ConfirmAsync = ConfirmAsync,
+            Window = () => this,
+        });
+        Closed += (_, _) => _ = _chat.CloseAgentAsync();
 
         Content = BuildLayout();
+        if (_settings.ChatOpen) SetChatOpen(true);
         AddKeyBindings();
 
         _builder.Output += (line, _) => _buildOutput.AppendLine(line);
@@ -72,6 +94,23 @@ public sealed class MainWindow : Window
     public ConsoleView Console => _console;
 
     public StackView Stacks => _stacks;
+
+    /// <summary>The AI chat panel (under the stacks).</summary>
+    public ChatView Chat => _chat;
+
+    /// <summary>True when the AI chat panel is showing.</summary>
+    public bool ChatOpen => _chatOpen;
+
+    /// <summary>True when the chat panel is in the visual tree and visible.</summary>
+    public bool ChatPanelVisible => _rightColumn?.Children.Count > 2 && _rightColumn.Children[2].IsVisible;
+
+    /// <summary>The width of the right-hand column, in pixels.</summary>
+    public double RightColumnWidth => RightColumn() is { } col
+        ? (col.ActualWidth > 0 ? col.ActualWidth : col.Width.Value)
+        : 320;
+
+    /// <summary>True when the stack viewer is showing.</summary>
+    public bool StacksVisible => _stacks.IsVisible && _stacks.Bounds.Height > 0;
 
     public DictionaryView Dictionary => _dictionary;
 
@@ -139,7 +178,18 @@ public sealed class MainWindow : Window
 
         var main = new Grid { ColumnDefinitions = new ColumnDefinitions("240,Auto,*,Auto,320") };
         var left = Panel("Dictionary", _dictionary);
-        var right = Panel("Stacks", _stacks);
+        _rightColumn = new Grid { RowDefinitions = new RowDefinitions("*,Auto,0") };
+        var stacksPanel = Panel("Stacks", _stacks);
+        _chatSplit = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent, IsVisible = false };
+        var chatPanel = Panel("AI chat", _chat);
+        chatPanel.IsVisible = false;
+        Grid.SetRow(stacksPanel, 0);
+        Grid.SetRow(_chatSplit, 1);
+        Grid.SetRow(chatPanel, 2);
+        _rightColumn.Children.Add(stacksPanel);
+        _rightColumn.Children.Add(_chatSplit);
+        _rightColumn.Children.Add(chatPanel);
+        var right = _rightColumn;
         var s1 = new GridSplitter { Width = 5, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
         var s2 = new GridSplitter { Width = 5, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
         Grid.SetColumn(left, 0);
@@ -154,7 +204,11 @@ public sealed class MainWindow : Window
         main.Children.Add(right);
         root.Children.Add(main);
 
-        _tabs.SelectionChanged += (_, _) => UpdateState();
+        _tabs.SelectionChanged += (_, _) =>
+        {
+            _chat.RefreshContextHints();
+            UpdateState();
+        };
         return root;
     }
 
@@ -250,6 +304,14 @@ public sealed class MainWindow : Window
                 },
                 new MenuItem
                 {
+                    Header = "_View",
+                    Items =
+                    {
+                        Item("_AI chat", ToggleChat, "Ctrl+Shift+A"),
+                    },
+                },
+                new MenuItem
+                {
                     Header = "_Help",
                     Items =
                     {
@@ -287,6 +349,8 @@ public sealed class MainWindow : Window
                 B("Build native", "Compile the file to a native executable in build/native (Ctrl+Alt+B)", () => Fire(() => BuildAsync(native: true))),
                 B("Run build", "Run the program the last build made (Ctrl+F5)", () => Fire(() => RunLastBuildAsync())),
                 B("Compare speed", "Run MAIN interpreted, as IL and as native code, and compare the timings", () => Fire(() => CompareAsync())),
+                new Border { Width = 12 },
+                B("AI chat", "Show or hide the AI chat panel (Ctrl+Shift+A)", ToggleChat),
             },
         };
     }
@@ -318,6 +382,7 @@ public sealed class MainWindow : Window
         Bind("Ctrl+Shift+B", () => Fire(() => BuildAsync(native: false)));
         Bind("Ctrl+Alt+B", () => Fire(() => BuildAsync(native: true)));
         Bind("Ctrl+F5", () => Fire(() => RunLastBuildAsync()));
+        Bind("Ctrl+Shift+A", ToggleChat);
     }
 
     // =====================================================================
@@ -430,11 +495,14 @@ public sealed class MainWindow : Window
                 ShowErrorLocation(r.Location);
             }
             if (r.Bye) _status.Text = "The program ran BYE. The engine keeps running in the IDE.";
+            if (r.Ok) _lastError = null;
+            else _lastError = r;
         }
         _stacks.Show(_host.Stacks);
         _dictionary.Show(_host.Dictionary);
         foreach (var t in Tabs) t.Reclassify();
         _memory.Refresh();
+        _chat.RefreshContextHints();
         UpdateState();
     }
 
@@ -483,12 +551,14 @@ public sealed class MainWindow : Window
                 _pausedTab = tab;
             }
         }
+        _chat.RefreshContextHints();
         UpdateState();
     }
 
     private void OnResumed()
     {
         ClearPause();
+        _chat.RefreshContextHints();
         UpdateState();
     }
 
@@ -799,6 +869,7 @@ public sealed class MainWindow : Window
         tab.BreakpointsChanged += () => _host.Debugger.SetLineBreakpoints(tab.SourcePath, tab.Breakpoints);
         AttachHover(tab);
         AttachEditorCommands(tab);
+        WatchTab(tab);
         _tabs.Items.Add(item);
         _tabs.SelectedItem = item;
         return tab;
@@ -862,11 +933,88 @@ public sealed class MainWindow : Window
     /// <summary>File → Settings: edit the default folders, and save them for next time.</summary>
     public async Task OpenSettingsAsync()
     {
-        if (await new SettingsWindow(_settings).ShowDialog<bool>(this))
+        if (await new SettingsWindow(_settings, IdeServices.Secrets).ShowDialog<bool>(this))
         {
             _settings.Save();
+            _chat.ReloadProviders();
             _status.Text = $"Settings saved to {IdeSettings.FilePath}";
         }
+    }
+
+    /// <summary>Shows or hides the AI chat panel.</summary>
+    public void ToggleChat() => SetChatOpen(!_chatOpen);
+
+    /// <summary>Opens or closes the AI chat panel and remembers the choice.</summary>
+    public void SetChatOpen(bool open)
+    {
+        if (_rightColumn == null || _chatSplit == null) return;
+        var chatPanel = (Control)_rightColumn.Children[2];
+        if (open == _chatOpen && chatPanel.IsVisible == open) return;
+
+        if (open)
+        {
+            var col = RightColumn();
+            if (col == null) return;
+            double width = col.ActualWidth > 0 ? col.ActualWidth : col.Width.Value;
+            _rightWidthBeforeChat = width > 0 ? width : 320;
+            if (width < 400) col.Width = new GridLength(400);
+            _rightColumn.RowDefinitions = new RowDefinitions("*,Auto,*");
+            _chatSplit.IsVisible = true;
+            chatPanel.IsVisible = true;
+            _chat.ReloadProviders();
+            _chat.RefreshContextHints();
+        }
+        else
+        {
+            if (RightColumn() is { } col) col.Width = new GridLength(_rightWidthBeforeChat);
+            _rightColumn.RowDefinitions = new RowDefinitions("*,Auto,0");
+            _chatSplit.IsVisible = false;
+            chatPanel.IsVisible = false;
+            _ = _chat.CloseAgentAsync();
+        }
+        _chatOpen = open;
+        _settings.ChatOpen = open;
+        _settings.Save();
+    }
+
+    private ColumnDefinition? RightColumn() =>
+        _rightColumn?.Parent is Grid main && main.ColumnDefinitions.Count > 4 ? main.ColumnDefinitions[4] : null;
+
+    private ChatContext CollectChatContext()
+    {
+        var tab = CurrentTab;
+        string? fileText = tab?.Editor.Document.Text;
+        string? fileName = tab == null ? null : (tab.Path != null ? Path.GetFileName(tab.Path) : tab.Title.TrimEnd(' ', '•'));
+        int caret = tab?.Editor.CaretOffset ?? 0;
+        string? selection = tab is { Editor.SelectionLength: > 0 } ? tab.Editor.SelectedText : null;
+        int selLine = 1;
+        if (tab != null && tab.Editor.SelectionLength > 0)
+            selLine = tab.Editor.Document.GetLineByOffset(tab.Editor.SelectionStart).LineNumber;
+
+        var stacks = _pause?.Stacks ?? _host.Stacks;
+        var words = _host.Dictionary.Words
+            .Where(w => !string.IsNullOrEmpty(w.File))
+            .Select(w => new ChatWord(w.Name, w.Effect))
+            .ToList();
+
+        return new ChatContext(
+            fileName, fileText, caret, selection, selLine,
+            _lastError?.Error, _lastError?.Location,
+            stacks.Data.Select(i => i.Text).ToList(),
+            stacks.Floats.Select(i => i.Text).ToList(),
+            stacks.Return.Select(i => i.Text).ToList(),
+            words);
+    }
+
+    private void InsertChatCode(string code)
+    {
+        CurrentTab?.InsertAtCaret(code);
+    }
+
+    private void OpenChatCode(string code)
+    {
+        var tab = NewFile();
+        tab.Editor.Document.Text = code;
     }
 
     private async Task SaveAsync(bool saveAs)
@@ -886,9 +1034,134 @@ public sealed class MainWindow : Window
             path = file?.TryGetLocalPath();
             if (path == null) return;
         }
+        _ownSaves.Add(Path.GetFullPath(path));
         tab.Save(path);
         _status.Text = $"Saved {path}";
         SyncBreakpoints();
+        WatchTab(tab);
+    }
+
+    private readonly Dictionary<string, FileSystemWatcher> _watchers = new(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _ownSaves = new(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>When set, disk-change prompts use this instead of a dialog. Used by the tests.</summary>
+    public bool? DiskReloadChoice { get; set; }
+
+    private void WatchTab(EditorTab tab)
+    {
+        if (tab.Path == null) return;
+        string path = Path.GetFullPath(tab.Path);
+        if (_watchers.ContainsKey(path)) return;
+        string? dir = Path.GetDirectoryName(path);
+        if (dir == null || !Directory.Exists(dir)) return;
+        var watcher = new FileSystemWatcher(dir, Path.GetFileName(path))
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName,
+            EnableRaisingEvents = true,
+        };
+        watcher.Changed += (_, _) => Dispatcher.UIThread.Post(() => _ = OnDiskChangedAsync(path));
+        watcher.Created += (_, _) => Dispatcher.UIThread.Post(() => _ = OnDiskChangedAsync(path));
+        watcher.Renamed += (_, _) => Dispatcher.UIThread.Post(() => _ = OnDiskChangedAsync(path));
+        _watchers[path] = watcher;
+    }
+
+    /// <summary>Handles a file change on disk. The IDE's own saves are ignored.</summary>
+    public async Task OnDiskChangedAsync(string path)
+    {
+        path = Path.GetFullPath(path);
+        await Task.Delay(80);
+        if (_ownSaves.Remove(path)) return;
+        var tab = FindTab(path);
+        if (tab == null || !File.Exists(path)) return;
+        string disk;
+        try { disk = await File.ReadAllTextAsync(path); }
+        catch (IOException) { return; }
+        if (disk == tab.Text) return;
+        if (!tab.IsDirty)
+        {
+            tab.ReloadFromDisk();
+            _status.Text = $"{Path.GetFileName(path)} changed on disk and was reloaded.";
+            _chat.Note($"{Path.GetFileName(path)} changed on disk and was reloaded.");
+            return;
+        }
+        bool load = DiskReloadChoice ?? await ConfirmAsync("File changed on disk",
+            $"{Path.GetFileName(path)} changed on disk and this tab has unsaved changes. Load the new version? Choose No to keep your edits.");
+        if (load) tab.ReloadFromDisk();
+    }
+
+    /// <summary>Reads a file for an agent, using the open tab when that file is open.</summary>
+    public string ReadAgentFile(string path)
+    {
+        path = Path.GetFullPath(path);
+        var tab = FindTab(path);
+        if (tab != null) return tab.Text;
+        if (!File.Exists(path)) throw new FileNotFoundException("File not found", path);
+        return File.ReadAllText(path);
+    }
+
+    /// <summary>Applies an accepted agent write as one undo step and saves the file.</summary>
+    public void AcceptAgentWrite(string path, string content)
+    {
+        path = Path.GetFullPath(path);
+        var tab = FindTab(path);
+        if (tab == null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            _ownSaves.Add(path);
+            File.WriteAllText(path, content);
+            tab = OpenFile(path);
+            return;
+        }
+        tab.ReplaceAll(content);
+        _ownSaves.Add(path);
+        tab.Save();
+    }
+
+    private async Task<bool> EnsureSavedForAgentAsync()
+    {
+        if (CurrentTab is not { } tab) return false;
+        if (tab.Path != null) return true;
+        _status.Text = "Save the file first so the agent has a working folder.";
+        await SaveAsync(true);
+        return CurrentTab?.Path != null;
+    }
+
+    private async Task<bool> ConfirmAsync(string title, string message)
+    {
+        var win = new Window
+        {
+            Title = title,
+            Width = 460,
+            Height = 180,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children =
+                        {
+                            new Button { Content = "Yes", IsDefault = true },
+                            new Button { Content = "No", IsCancel = true },
+                        },
+                    },
+                },
+            },
+        };
+        var buttons = ((StackPanel)((StackPanel)win.Content!).Children[1]).Children;
+        var answer = new TaskCompletionSource<bool>();
+        ((Button)buttons[0]!).Click += (_, _) => { answer.TrySetResult(true); win.Close(); };
+        ((Button)buttons[1]!).Click += (_, _) => { answer.TrySetResult(false); win.Close(); };
+        win.Closed += (_, _) => answer.TrySetResult(false);
+        await win.ShowDialog(this);
+        return await answer.Task;
     }
 
     // =====================================================================

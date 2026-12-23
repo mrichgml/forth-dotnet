@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Forth.Ai\Forth.Ai.csproj" />
     <ProjectReference Include="..\..\src\Forth.Engine\Forth.Engine.csproj" />
     <ProjectReference Include="..\..\src\Forth.Tools\Forth.Tools.csproj" />
     <ProjectReference Include="..\..\src\Forth.Lsp\Forth.Lsp.csproj" />

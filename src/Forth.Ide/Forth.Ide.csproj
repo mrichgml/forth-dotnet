@@ -15,6 +15,9 @@
     <Description>Forth for .NET IDE: editor with highlighting, live stack viewer and debugger. Install with dotnet tool install -g Forth.Ide, then run forth-ide.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Forth.Ide.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
@@ -26,6 +29,7 @@
     <AvaloniaResource Include="Assets\forth-256.png" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Forth.Ai\Forth.Ai.csproj" />
     <ProjectReference Include="..\Forth.Tools\Forth.Tools.csproj" />
     <!-- The Build menu runs the forth command (forth build, forth compare) as a separate process.
          Referencing it puts forth.dll beside forth-ide.dll, so the IDE can always find it. -->
