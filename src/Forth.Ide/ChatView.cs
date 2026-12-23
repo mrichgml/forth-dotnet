@@ -240,7 +240,9 @@ public sealed class ChatView : UserControl
             ? "No AI provider is set up yet. Add Claude, an OpenAI-compatible service, Ollama, or a coding agent, then you can chat here."
             : CurrentProvider()?.Kind == AiProviderKind.Agent
                 ? "This agent still needs a command. Open Settings and fill it in."
-                : "This provider still needs a model name. Open Settings and fill it in.";
+                : CurrentProvider() is { } missing && NeedsKey(missing)
+                    ? "This provider still needs an API key. Open Settings and paste it."
+                    : "This provider still needs a model name. Open Settings and fill it in.";
         bool agent = CurrentProvider()?.Kind == AiProviderKind.Agent;
         _agentNote.IsVisible = agent;
         RefreshFolder();
@@ -826,10 +828,15 @@ public sealed class ChatView : UserControl
         }
     }
 
+    private static bool NeedsKey(SavedAiProvider p) =>
+        p.Kind == AiProviderKind.Claude
+        && string.IsNullOrEmpty(IdeServices.Secrets.Get(SecretNames.ForProvider(p.Id)));
+
     private static bool IsReady(SavedAiProvider p) =>
         p.Kind == AiProviderKind.Agent
             ? !string.IsNullOrWhiteSpace(p.Command)
             : !string.IsNullOrWhiteSpace(p.Model)
+              && !NeedsKey(p)
               && (p.Kind == AiProviderKind.Claude || p.ToProvider().IsOllama || !string.IsNullOrWhiteSpace(p.BaseUrl));
 
     private void RefreshFolder()

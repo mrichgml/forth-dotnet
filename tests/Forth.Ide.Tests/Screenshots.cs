@@ -76,6 +76,7 @@ public class Screenshots
         string? dir = Environment.GetEnvironmentVariable("FORTH_IDE_SCREENSHOTS");
         var win = new SettingsWindow(new IdeSettings { BuildFolder = OperatingSystem.IsWindows() ? @"C:\Forth\builds" : "/home/me/forth/builds" });
         win.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var frame = win.CaptureRenderedFrame();
         Assert.NotNull(frame);
         if (dir != null)

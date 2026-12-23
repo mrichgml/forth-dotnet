@@ -937,7 +937,9 @@ public sealed class MainWindow : Window
         {
             _settings.Save();
             _chat.ReloadProviders();
-            _status.Text = $"Settings saved to {IdeSettings.FilePath}";
+            _status.Text = IdeServices.Secrets.PersistsAfterClose
+                ? $"Settings saved to {IdeSettings.FilePath}"
+                : $"Settings saved to {IdeSettings.FilePath}. Keys are kept only until the IDE closes.";
         }
     }
 

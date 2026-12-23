@@ -12,17 +12,38 @@ public static class SecretStore
             {
                 var windows = new WindowsSecretStore();
                 // Probe: a missing entry is fine; a missing DLL is not.
-                _ = windows.Get(SecretNames.Prefix + "probe");
-                return new FallbackSecretStore(windows);
+                if (CanRoundTrip(windows)) return new FallbackSecretStore(windows);
             }
             if (OperatingSystem.IsLinux() && LinuxSecretStore.IsAvailable())
-                return new FallbackSecretStore(new LinuxSecretStore());
+            {
+                var linux = new LinuxSecretStore();
+                if (CanRoundTrip(linux)) return new FallbackSecretStore(linux);
+            }
         }
         catch (Exception)
         {
             // Fall through to memory. Never write a key to a file.
         }
         return new MemorySecretStore();
+    }
+
+    /// <summary>True when a key written to <paramref name="store"/> can be read back.</summary>
+    private static bool CanRoundTrip(ISecretStore store)
+    {
+        string name = SecretNames.Prefix + "probe";
+        const string value = "probe";
+        try
+        {
+            store.Set(name, value);
+            bool ok = store.Get(name) == value;
+            store.Delete(name);
+            return ok;
+        }
+        catch (Exception)
+        {
+            try { store.Delete(name); } catch (Exception) { }
+            return false;
+        }
     }
 }
 
